@@ -300,7 +300,7 @@ pkRequest (PKClient *client, const PKRequest *request, PKResponse *response)
   const PKChar *token = NULL;
   if (request->api)
     {
-      PKStatus status = pkBearer (client, &token);
+      PKStatus status = request->anonymous ? PK_OK : pkBearer (client, &token);
       if (status == PK_OK)
         {
           status = pkThrottle (client);

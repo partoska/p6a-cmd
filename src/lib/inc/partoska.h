@@ -40,8 +40,8 @@
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
 #define PK_VERSION_MAJOR 2
-#define PK_VERSION_MINOR 1
-#define PK_VERSION_PATCH 2
+#define PK_VERSION_MINOR 2
+#define PK_VERSION_PATCH 0
 #define PK_VERSION_STRING                                                     \
   PK_XSTR (PK_VERSION_MAJOR)                                                  \
   "." PK_XSTR (PK_VERSION_MINOR) "." PK_XSTR (PK_VERSION_PATCH)
@@ -612,6 +612,24 @@ extern "C"
    */
   PKVoid pkUploadCancel (PKClient *client, const PKChar *event,
                          const PKChar *session);
+
+  /**
+   * Sends a diagnostic report to Partoska which answers with a reference
+   * for the user to quote to support.
+   *
+   * @param client    Client; logged in when account is set.
+   * @param report    The report, a JSON object; its "level" must agree
+   *                  with account ("account" or "anonymous").
+   * @param account   Send it with the login, so that Partoska keeps it with
+   *                  the user; without, the report is anonymous and needs
+   *                  no login.
+   * @param reference Receives the reference, e.g. "FR-3K9C4F".
+   * @param size      Capacity of reference in bytes.
+   * @return PK_OK on success, PK_EAUTH when account is set and the login is
+   *         missing or refused, or another PK_E* status.
+   */
+  PKStatus pkDiagSend (PKClient *client, const PKChar *report, PKBool account,
+                       PKChar *reference, PKSize size);
 
 #ifdef __cplusplus
 }

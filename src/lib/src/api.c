@@ -1041,3 +1041,47 @@ pkUploadCancel (PKClient *client, const PKChar *event, const PKChar *session)
 
   client->error = error;
 }
+
+PKStatus
+pkDiagSend (PKClient *client, const PKChar *report, PKBool account,
+            PKChar *reference, PKSize size)
+{
+  if (!report || !reference || size == 0)
+    {
+      return pkFail (client, PK_EARG, 0, "No report");
+    }
+  reference[0] = '\0';
+
+  PKRequest request = { 0 };
+  request.method = "POST";
+  request.url = "/diag";
+  request.api = PK_TRUE;
+  request.anonymous = !account;
+  request.type = "application/json";
+  request.body = report;
+  request.length = pkStrLen (report);
+
+  PKResponse response;
+  PKStatus status = pkRequest (client, &request, &response);
+  if (status != PK_OK)
+    {
+      return pkErrorContext (client, "Cannot send the report");
+    }
+
+  // 201 for a new report, 200 for one sent before.
+  cJSON *json = NULL;
+  status = pkExpect (client, &response, response.status == 200 ? 200 : 201);
+  if (status == PK_OK)
+    {
+      status = pkResponseJson (client, &response, &json);
+    }
+  if (status == PK_OK)
+    {
+      status = pkJsonCopy (client, json, "reference", reference, size);
+    }
+  cJSON_Delete (json);
+  pkResponseFree (&response);
+
+  return status == PK_OK ? PK_OK
+                         : pkErrorContext (client, "Cannot send the report");
+}

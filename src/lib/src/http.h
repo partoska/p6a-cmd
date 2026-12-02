@@ -47,6 +47,7 @@ typedef struct PKRequest
   const PKChar *url;    /* Absolute URL; for API calls, the path below
                            the endpoint, e.g. "/event". */
   PKBool api;           /* Throttled, with the bearer token. */
+  PKBool anonymous;     /* An API call without the token, see pkDiagSend(). */
   const PKChar *type;   /* Content type of the body, or NULL. */
   const PKVoid *body;   /* Request body, or NULL. */
   PKSize length;        /* Size of the body in bytes. */
