@@ -159,3 +159,5 @@ p6a list
 - Linux package install fails for permissions: run the package manager command with `sudo`, or use the portable tarball in a user-owned directory.
 - Linux package format is wrong: use `.deb` for Debian/Ubuntu-family systems and `.rpm` for Fedora/RHEL-family systems.
 - Windows terminal cannot find `p6a`: close and reopen the terminal after install; if needed, use the full install path or rerun the setup installer.
+- A command fails with an auth error although `p6a status` says logged in: `status` only checks the saved login, without asking Partoska. The login was refused even after renewing it, so run `p6a login` again.
+- Anything else that keeps failing (network, TLS, proxy, clock): run `p6a diag`. Its summary shows whether Partoska can be reached and whether the clock is off, and it prints a reference for the user to quote to Partoska support; `p6a diag -n` prints the report instead, to send by mail when Partoska cannot be reached.

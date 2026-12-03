@@ -1,10 +1,10 @@
 ---
 name: p6a
-description: Construct p6a CLI commands and workflows for Partoska.com photo-sharing — install and login, list/create/update events, join events from an invite code or link, manage trusted guests of private events, upload and moderate media, review photos on the user's behalf (approve pending uploads against their rules, pick favorites, privacy-check before going public, find a moment), help hosts during a live event (coverage checks, guest nudges, live moderation), download photos in full quality, bulk sync, QR codes and share cards, shell scripts and cron jobs, and design event assets including collages and recap stories.
+description: Construct p6a CLI commands and workflows for Partoska.com photo-sharing — install and login, list/create/update events, join events from an invite code or link, manage trusted guests of private events, upload and moderate media, review photos on the user's behalf (approve pending uploads against their rules, pick favorites, privacy-check before going public, find a moment), help hosts during a live event (coverage checks, guest nudges, live moderation), download photos in full quality, bulk sync, QR codes and share cards, diagnostic reports for Partoska support, shell scripts and cron jobs, and design event assets including collages and recap stories.
 license: MIT
 metadata:
   author: Partoska Laboratory
-  version: "2.6.0"
+  version: "2.7.0"
 ---
 
 # p6a CLI Skill
@@ -229,6 +229,18 @@ p6a card -e <event-id> -d forest -l cs -L business -p letter  # Czech, tiled lay
 ```
 
 Supported card options are locale `en` (default), `cs`, `sk`, `pl`, `ru`, `es`, `de`, `fr`, `it`, `nl`, or `uk`, layout `single` (default) or `business`, and paper size `a4` (default) or `letter`. Downloading a share card requires organizer (admin) access.
+
+### Diagnostic Report
+
+```bash
+p6a diag                           # Check the way to Partoska, send an anonymous report, print its reference
+p6a diag -a                        # Send it with the account, so support can look at the user's events
+p6a diag -n                        # Print the report (JSON) instead of sending it
+p6a diag -1                        # Print the reference only, e.g. PK-3K9C4F
+p6a diag -F json                   # {"reference":"PK-3K9C4F","level":"anonymous"}
+```
+
+Use it when a command keeps failing and the error does not say how to fix it: run `p6a diag` right after the failure (it reports the last failed command), then give the user the reference to quote to Partoska support. No login is needed. The plain output also summarizes the checks (Partoska reachable, clock, login, last error), which often explains the problem by itself. The report leaves out the login, the values given to the failed command and the home directory; it is anonymous unless the user agrees to `-a`. Offer `-n` first when the user wants to see what is sent, and when Partoska cannot be reached at all, so they can mail the report instead.
 
 ### Global Help and Configuration
 

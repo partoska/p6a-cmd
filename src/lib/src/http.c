@@ -107,6 +107,33 @@ pkWrite (PKChar *data, PKSize sz, PKSize n, PKVoid *user)
   return size;
 }
 
+/* Takes the Date header of the answer; the others are of no interest. */
+static PKSize
+pkHeaderLine (PKChar *data, PKSize sz, PKSize n, PKVoid *user)
+{
+  PKResponse *response = (PKResponse *)user;
+  PKSize size = sz * n;
+  static const PKChar name[] = "date:";
+  const PKSize length = sizeof (name) - 1;
+  if (size > length && size < 256)
+    {
+      PKChar line[256];
+      pkStrFmt (line, sizeof (line), "%.*s", (PKInt)size, data);
+      PKChar after = line[length];
+      line[length] = '\0';
+      PKBool match = pkStrCmp (line, name, PK_TRUE) == 0;
+      line[length] = after;
+      if (match)
+        {
+          // Blanks and the line break around the value are skipped.
+          PKTime date = curl_getdate (line + length, NULL);
+          response->date = date > 0 ? date : 0;
+        }
+    }
+
+  return size;
+}
+
 static PKInt
 pkProgress (PKVoid *user, curl_off_t dltotal, curl_off_t dlnow,
             curl_off_t ultotal, curl_off_t ulnow)
@@ -176,7 +203,7 @@ pkPerform (PKClient *client, const PKRequest *request, const PKChar *url,
 
   PKBool ok = PK_TRUE;
   struct curl_slist *headers = NULL;
-  headers = pkHeader (headers, &ok, "User-Agent: p6a/%s", PK_VERSION_STRING);
+  headers = pkHeader (headers, &ok, "User-Agent: %s", client->agent);
   if (request->api && !request->file)
     {
       headers = pkHeader (headers, &ok, "%s", "Accept: application/json");
@@ -208,6 +235,8 @@ pkPerform (PKClient *client, const PKRequest *request, const PKChar *url,
   curl_easy_setopt (curl, CURLOPT_HTTPHEADER, headers);
   curl_easy_setopt (curl, CURLOPT_WRITEFUNCTION, pkWrite);
   curl_easy_setopt (curl, CURLOPT_WRITEDATA, &sink);
+  curl_easy_setopt (curl, CURLOPT_HEADERFUNCTION, pkHeaderLine);
+  curl_easy_setopt (curl, CURLOPT_HEADERDATA, response);
   curl_easy_setopt (curl, CURLOPT_NOPROGRESS, 0L);
   curl_easy_setopt (curl, CURLOPT_XFERINFOFUNCTION, pkProgress);
   curl_easy_setopt (curl, CURLOPT_XFERINFODATA, client);
@@ -240,6 +269,17 @@ pkPerform (PKClient *client, const PKRequest *request, const PKChar *url,
 
   PKStatus status = PK_OK;
   CURLcode code = curl_easy_perform (curl);
+
+  // How far the request got, for pkDiagProbe(). A name lookup that failed
+  // or timed out took no time to show for it.
+  curl_off_t lookup = 0, handshake = 0;
+  curl_easy_getinfo (curl, CURLINFO_NAMELOOKUP_TIME_T, &lookup);
+  curl_easy_getinfo (curl, CURLINFO_APPCONNECT_TIME_T, &handshake);
+  response->resolved
+      = code == CURLE_OK
+        || (code != CURLE_COULDNT_RESOLVE_HOST
+            && code != CURLE_COULDNT_RESOLVE_PROXY && lookup > 0);
+  response->secure = handshake > 0;
   if (code == CURLE_ABORTED_BY_CALLBACK && client->stop)
     {
       status = pkFail (client, PK_ESTOPPED, 0, "Stopped");
@@ -382,6 +422,15 @@ pkResponseJson (PKClient *client, const PKResponse *response, cJSON **json)
     }
 
   return PK_OK;
+}
+
+PKVoid
+pkHttpVersions (PKChar *curl, PKSize curlSize, PKChar *ssl, PKSize sslSize)
+{
+  const curl_version_info_data *info = curl_version_info (CURLVERSION_NOW);
+  pkStrFmt (curl, curlSize, "%s", info && info->version ? info->version : "");
+  pkStrFmt (ssl, sslSize, "%s",
+            info && info->ssl_version ? info->ssl_version : "");
 }
 
 PKVoid

@@ -44,6 +44,39 @@
 /* Longest sleep between two looks at the stop flag. */
 #define NAP_SLICE_MS (100)
 
+/* Longest name and version taken by pkSetAgent(). */
+#define AGENT_NAME_MAX (64)
+#define AGENT_VERSION_MAX (32)
+
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+ * Definitions - Private
+ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+
+/* Tells whether str is an HTTP token (RFC 9110) of 1 to max characters, as
+ * the name and version of a User-Agent product are. */
+static PKBool
+pkAgentToken (const PKChar *str, PKSize max)
+{
+  PKSize len = str ? pkStrLen (str) : 0;
+  if (len == 0 || len > max)
+    {
+      return PK_FALSE;
+    }
+
+  for (PKSize i = 0; i < len; ++i)
+    {
+      PKChar c = str[i];
+      PKBool alnum = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                     || (c >= '0' && c <= '9');
+      if (!alnum && !pkStrFind ("!#$%&'*+-.^_`|~", c))
+        {
+          return PK_FALSE;
+        }
+    }
+
+  return PK_TRUE;
+}
+
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
  * Definitions - Internal
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
@@ -141,6 +174,8 @@ pkInit (void)
     }
 
   client->level = PK_LOG_INFO;
+  pkStrFmt (client->agent, sizeof (client->agent), "%s",
+            "p6a/" PK_VERSION_STRING);
   pkThrottleInit (&client->throttle, THROTTLE_RATE, THROTTLE_BURST);
 
   return client;
@@ -203,6 +238,28 @@ PKVoid
 pkLogSetLevel (PKClient *client, PKLogLevel level)
 {
   client->level = level;
+}
+
+PKStatus
+pkSetAgent (PKClient *client, const PKChar *name, const PKChar *version)
+{
+  if (!name)
+    {
+      pkStrFmt (client->agent, sizeof (client->agent), "%s",
+                "p6a/" PK_VERSION_STRING);
+      return PK_OK;
+    }
+
+  if (!pkAgentToken (name, AGENT_NAME_MAX)
+      || !pkAgentToken (version, AGENT_VERSION_MAX))
+    {
+      return pkFail (client, PK_EARG, 0, "Invalid User-Agent product");
+    }
+
+  pkStrFmt (client->agent, sizeof (client->agent),
+            "%s/%s libpartoska/" PK_VERSION_STRING, name, version);
+
+  return PK_OK;
 }
 
 PKVoid

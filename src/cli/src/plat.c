@@ -30,6 +30,11 @@
  * Includes
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
+#ifdef _WIN32
+// Declares rand_s() in stdlib.h.
+#define _CRT_RAND_S
+#endif
+
 #include "plat.h"
 #include <getopt.h>
 #include <signal.h>
@@ -46,6 +51,7 @@
 #include <windows.h>
 #else
 #include <dirent.h>
+#include <sys/utsname.h>
 #endif
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
@@ -544,4 +550,191 @@ PKBool
 pkcDateParse (const PKChar *text, PKInt *year, PKInt *month, PKInt *day)
 {
   return sscanf (text, "%d-%d-%d", year, month, day) == 3;
+}
+
+PKBool
+pkcTimeFmtIso (PKChar *dst, PKSize size, PKTime time)
+{
+  time_t t = (time_t)time;
+  struct tm local;
+  struct tm utc;
+#ifdef _WIN32
+  // Thread-local results there, copied before the next call; localtime_s()
+  // is not declared by every MinGW.
+  struct tm *found = localtime (&t);
+  if (found)
+    {
+      local = *found;
+      found = gmtime (&t);
+    }
+  if (!found)
+    {
+      return PK_FALSE;
+    }
+  utc = *found;
+#else
+  if (!localtime_r (&t, &local) || !gmtime_r (&t, &utc))
+    {
+      return PK_FALSE;
+    }
+#endif
+
+  // Minutes east of UTC; the dates differ by a day at most.
+  PKLong days = local.tm_year != utc.tm_year
+                    ? (local.tm_year > utc.tm_year ? 1 : -1)
+                    : local.tm_yday - utc.tm_yday;
+  PKLong offset = (days * 24 + local.tm_hour - utc.tm_hour) * 60 + local.tm_min
+                  - utc.tm_min;
+  PKChar sign = offset < 0 ? '-' : '+';
+  offset = offset < 0 ? -offset : offset;
+  PKInt n = snprintf (dst, size, "%04d-%02d-%02dT%02d:%02d:%02d%c%02ld:%02ld",
+                      local.tm_year + 1900, local.tm_mon + 1, local.tm_mday,
+                      local.tm_hour, local.tm_min, local.tm_sec, sign,
+                      offset / 60, offset % 60);
+
+  return n > 0 && (PKSize)n < size;
+}
+
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+ * Definitions - System
+ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+
+#ifdef _WIN32
+#ifndef PROCESSOR_ARCHITECTURE_ARM64
+#define PROCESSOR_ARCHITECTURE_ARM64 12
+#endif
+
+typedef LONG (WINAPI *PKCRtlGetVersion) (OSVERSIONINFOW *info);
+typedef BOOL (WINAPI *PKCIsWow64Process2) (HANDLE process, USHORT *machine,
+                                           USHORT *native);
+
+/* Looks up a function that older Windows may lack. */
+static FARPROC
+pkcProc (const wchar_t *module, const PKChar *name)
+{
+  HMODULE handle = GetModuleHandleW (module);
+  return handle ? GetProcAddress (handle, name) : NULL;
+}
+#endif
+
+PKBool
+pkcRandom (PKVoid *data, PKSize size)
+{
+  PKByte *bytes = (PKByte *)data;
+#ifdef _WIN32
+  for (PKSize i = 0; i < size; i += sizeof (unsigned int))
+    {
+      unsigned int value;
+      if (rand_s (&value) != 0)
+        {
+          return PK_FALSE;
+        }
+      PKSize n = size - i < sizeof (value) ? size - i : sizeof (value);
+      memcpy (bytes + i, &value, n);
+    }
+
+  return PK_TRUE;
+#else
+  FILE *file = fopen ("/dev/urandom", "rb");
+  if (!file)
+    {
+      return PK_FALSE;
+    }
+
+  PKBool ok = fread (bytes, 1, size, file) == size;
+  fclose (file);
+
+  return ok;
+#endif
+}
+
+PKVoid
+pkcSystem (PKChar *os, PKSize osSize, PKChar *release, PKSize releaseSize,
+           PKChar *arch, PKSize archSize)
+{
+#ifdef _WIN32
+  snprintf (os, osSize, "Windows");
+
+  // GetVersionEx() tells what the manifest claims, not the real release.
+  OSVERSIONINFOW info = { 0 };
+  info.dwOSVersionInfoSize = sizeof (info);
+  PKCRtlGetVersion getVersion = (PKCRtlGetVersion)(void (*) (void))pkcProc (
+      L"ntdll.dll", "RtlGetVersion");
+  if (getVersion && getVersion (&info) == 0)
+    {
+      snprintf (release, releaseSize, "%lu.%lu.%lu",
+                (unsigned long)info.dwMajorVersion,
+                (unsigned long)info.dwMinorVersion,
+                (unsigned long)info.dwBuildNumber);
+    }
+  else
+    {
+      snprintf (release, releaseSize, "%s", "");
+    }
+
+  // An x64 build emulated on ARM64 sees an x64 machine, but for this.
+  USHORT machine = 0;
+  USHORT native = 0;
+  PKCIsWow64Process2 isWow64 = (PKCIsWow64Process2)(void (*) (void))pkcProc (
+      L"kernel32.dll", "IsWow64Process2");
+  if (!isWow64 || !isWow64 (GetCurrentProcess (), &machine, &native))
+    {
+      SYSTEM_INFO system;
+      GetNativeSystemInfo (&system);
+      native = system.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_AMD64
+                   ? 0x8664
+               : system.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_ARM64
+                   ? 0xAA64
+               : system.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_INTEL
+                   ? 0x014C
+                   : 0;
+    }
+  snprintf (arch, archSize, "%s",
+            native == 0x8664   ? "x86_64"
+            : native == 0xAA64 ? "arm64"
+            : native == 0x014C ? "x86"
+                               : "unknown");
+#else
+  struct utsname name;
+  if (uname (&name) != 0)
+    {
+      snprintf (os, osSize, "%s", "");
+      snprintf (release, releaseSize, "%s", "");
+      snprintf (arch, archSize, "%s", "");
+      return;
+    }
+
+  snprintf (os, osSize, "%s", name.sysname);
+  snprintf (release, releaseSize, "%s", name.release);
+  snprintf (arch, archSize, "%s", name.machine);
+#endif
+}
+
+const PKChar *
+pkcBuildArch (void)
+{
+#if defined(__x86_64__) || defined(_M_X64)
+  return "x86_64";
+#elif defined(__aarch64__) || defined(_M_ARM64)
+  return "arm64";
+#elif defined(__arm__) || defined(_M_ARM)
+  return "arm";
+#elif defined(__i386__) || defined(_M_IX86)
+  return "x86";
+#else
+  return "unknown";
+#endif
+}
+
+const PKChar *
+pkcHomeDir (void)
+{
+#ifdef _WIN32
+  static PKChar home[1024];
+  const wchar_t *wide = _wgetenv (L"USERPROFILE");
+  return wide && pkcFromWide (wide, home, sizeof (home)) ? home : NULL;
+#else
+  const PKChar *home = getenv ("HOME");
+  return home && home[0] ? home : NULL;
+#endif
 }

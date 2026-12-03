@@ -1085,3 +1085,46 @@ pkDiagSend (PKClient *client, const PKChar *report, PKBool account,
   return status == PK_OK ? PK_OK
                          : pkErrorContext (client, "Cannot send the report");
 }
+
+PKStatus
+pkDiagProbe (PKClient *client, PKProbe *probe)
+{
+  if (!probe)
+    {
+      return pkFail (client, PK_EARG, 0, "No probe");
+    }
+  *probe = (PKProbe){ 0 };
+  pkHttpVersions (probe->curl, sizeof (probe->curl), probe->ssl,
+                  sizeof (probe->ssl));
+
+  // libcurl takes these, in either case but for HTTP_PROXY.
+  static const PKChar *const proxies[]
+      = { "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY" };
+  for (PKSize i = 0; i < PK_COUNTOF (proxies) && !probe->proxy; ++i)
+    {
+      const PKChar *value = pkEnvGet (proxies[i]);
+      probe->proxy = value && value[0];
+    }
+
+  // Without the login: whether it works is another question.
+  PKRequest request = { 0 };
+  request.url = "/status";
+  request.api = PK_TRUE;
+  request.anonymous = PK_TRUE;
+
+  PKResponse response;
+  PKStatus status = pkRequest (client, &request, &response);
+  probe->dns = response.resolved;
+  probe->tls = response.secure;
+  probe->http = response.status;
+  probe->date = response.date;
+  if (status == PK_OK)
+    {
+      status = pkExpect (client, &response, 200);
+    }
+  probe->api = status == PK_OK;
+  pkResponseFree (&response);
+
+  return status == PK_OK ? PK_OK
+                         : pkErrorContext (client, "Cannot reach Partoska");
+}

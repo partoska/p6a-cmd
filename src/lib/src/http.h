@@ -57,9 +57,12 @@ typedef struct PKRequest
 
 typedef struct PKResponse
 {
-  PKLong status; /* HTTP status. */
-  PKChar *data;  /* NUL-terminated body, or NULL; see pkResponseFree(). */
-  PKSize size;   /* Size of the body in bytes. */
+  PKLong status;   /* HTTP status. */
+  PKChar *data;    /* NUL-terminated body, or NULL; see pkResponseFree(). */
+  PKSize size;     /* Size of the body in bytes. */
+  PKTime date;     /* Its Date header, 0 without one. */
+  PKBool resolved; /* The host name resolved; set on failure too. */
+  PKBool secure;   /* A TLS connection was made; set on failure too. */
 } PKResponse;
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
@@ -110,6 +113,17 @@ PKStatus pkResponseJson (PKClient *client, const PKResponse *response,
  * @param response Response to release.
  */
 PKVoid pkResponseFree (PKResponse *response);
+
+/**
+ * Gets the versions of libcurl and of its TLS library.
+ *
+ * @param curl     Receives the libcurl version, e.g. "8.7.1".
+ * @param curlSize Capacity of curl in bytes.
+ * @param ssl      Receives the TLS library, e.g. "OpenSSL/3.0.13", or "".
+ * @param sslSize  Capacity of ssl in bytes.
+ */
+PKVoid pkHttpVersions (PKChar *curl, PKSize curlSize, PKChar *ssl,
+                       PKSize sslSize);
 
 /**
  * Gets a string member of a JSON object.

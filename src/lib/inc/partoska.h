@@ -40,7 +40,7 @@
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
 #define PK_VERSION_MAJOR 2
-#define PK_VERSION_MINOR 2
+#define PK_VERSION_MINOR 3
 #define PK_VERSION_PATCH 0
 #define PK_VERSION_STRING                                                     \
   PK_XSTR (PK_VERSION_MAJOR)                                                  \
@@ -169,6 +169,20 @@ extern "C"
     PKSize count;   /**< Number of strings. */
   } PKStringList;
 
+  /** What pkDiagProbe() found out about the way to Partoska. */
+  typedef struct PKProbe
+  {
+    PKBool dns;      /**< The host name of the API resolved. */
+    PKBool tls;      /**< A secure connection to the API was made. */
+    PKBool api;      /**< The API answered as it should. */
+    PKBool proxy;    /**< A proxy is set in the environment. */
+    PKLong http;     /**< HTTP status of the answer, 0 without one. */
+    PKTime date;     /**< Server time of the answer (its Date header), 0
+                          when unknown. */
+    PKChar curl[32]; /**< Version of libcurl, e.g. "8.7.1". */
+    PKChar ssl[64];  /**< Its TLS library, e.g. "OpenSSL/3.0.13", or "". */
+  } PKProbe;
+
   /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
    * Declarations
    * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
@@ -236,6 +250,23 @@ extern "C"
    * @param level  Threshold, PK_LOG_SILENT to pass nothing.
    */
   PKVoid pkLogSetLevel (PKClient *client, PKLogLevel level);
+
+  /**
+   * Names the program in the User-Agent header of every request,
+   * "<name>/<version> libpartoska/<library version>"; "p6a/<library
+   * version>" by default. Since 2.3.0.
+   *
+   * @param client  Client to configure.
+   * @param name    Product name, an HTTP token (letters, digits and
+   *                !#$%&'*+-.^_`|~) of at most 64 characters, or NULL for
+   *                the default.
+   * @param version Product version, a token of at most 32 characters;
+   *                ignored when name is NULL.
+   * @return PK_OK, or PK_EARG for a name or version that is no token,
+   *         leaving the header as it was.
+   */
+  PKStatus pkSetAgent (PKClient *client, const PKChar *name,
+                       const PKChar *version);
 
   /**
    * Requests a stop. Async-signal-safe, meant to be called from SIGINT and
@@ -630,6 +661,19 @@ extern "C"
    */
   PKStatus pkDiagSend (PKClient *client, const PKChar *report, PKBool account,
                        PKChar *reference, PKSize size);
+
+  /**
+   * Checks the way to Partoska for a diagnostic report: asks the API for
+   * its status, without the login, and tells how far the request got. Since
+   * 2.3.0.
+   *
+   * @param client Client to run in.
+   * @param probe  Receives what was found, as far as the request got, also
+   *               on failure.
+   * @return PK_OK when the API answered as it should, else the failure
+   *         (PK_ENET with the libcurl code, PK_EHTTP, PK_ESTOPPED).
+   */
+  PKStatus pkDiagProbe (PKClient *client, PKProbe *probe);
 
 #ifdef __cplusplus
 }

@@ -35,6 +35,7 @@
 #define _DARWIN_C_SOURCE
 #endif
 
+#include "client.h"
 #include "partoska.h"
 #include "test_runner.h"
 #include <stdio.h>
@@ -380,6 +381,54 @@ testStop (void)
 }
 
 static PKVoid
+testAgentDefault (void)
+{
+  // Without pkSetAgent() the requests name p6a.
+  PKClient *client = pkInit ();
+  PK_ASSERT_STR_EQ (client->agent, "p6a/" PK_VERSION_STRING);
+  pkDestroy (client);
+}
+
+static PKVoid
+testAgentSet (void)
+{
+  // A program names itself before the library; NULL goes back to p6a.
+  PKClient *client = pkInit ();
+  PK_ASSERT_EQ (pkSetAgent (client, "p6a-frame", "1.4.0"), PK_OK);
+  PK_ASSERT_STR_EQ (client->agent,
+                    "p6a-frame/1.4.0 libpartoska/" PK_VERSION_STRING);
+  PK_ASSERT_EQ (pkSetAgent (client, NULL, NULL), PK_OK);
+  PK_ASSERT_STR_EQ (client->agent, "p6a/" PK_VERSION_STRING);
+  pkDestroy (client);
+}
+
+static PKVoid
+testAgentInvalid (void)
+{
+  // Anything but a token is refused and leaves the header as it was.
+  const PKChar *long65
+      = "01234567890123456789012345678901234567890123456789012345678901234";
+  const PKChar *long33 = "012345678901234567890123456789012";
+  const PKChar *bad[][2] = {
+    { "", "1.0" },           { "p6a frame", "1.0" },
+    { "p6a/x", "1.0" },      { "p6a\r\nX: y", "1.0" },
+    { "p6a-frame", NULL },   { "p6a-frame", "" },
+    { "p6a-frame", "1 0" },  { long65, "1.0" },
+    { "p6a-frame", long33 },
+  };
+
+  PKClient *client = pkInit ();
+  PK_ASSERT_EQ (pkSetAgent (client, "p6a-frame", "1.4.0"), PK_OK);
+  for (PKSize i = 0; i < sizeof (bad) / sizeof (bad[0]); ++i)
+    {
+      PK_ASSERT_EQ (pkSetAgent (client, bad[i][0], bad[i][1]), PK_EARG);
+      PK_ASSERT_STR_EQ (client->agent,
+                        "p6a-frame/1.4.0 libpartoska/" PK_VERSION_STRING);
+    }
+  pkDestroy (client);
+}
+
+static PKVoid
 testStatusText (void)
 {
   // Every status has a description.
@@ -410,6 +459,9 @@ main (void)
 
   PK_SUITE ("session - client");
   PK_RUN (testStop);
+  PK_RUN (testAgentDefault);
+  PK_RUN (testAgentSet);
+  PK_RUN (testAgentInvalid);
   PK_RUN (testStatusText);
 
   PK_SUMMARY ();

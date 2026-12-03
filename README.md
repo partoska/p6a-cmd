@@ -6,7 +6,7 @@
 
 Manage and sync your event photos from [Partoska](https://www.partoska.com) — right from your terminal.
 
-[![Version](https://img.shields.io/badge/version-2.2.0-blue.svg)](https://github.com/partoska/p6a-cmd/releases/tag/v2.2.0) [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE.txt) [![Build](https://github.com/partoska/p6a-cmd/actions/workflows/build.yml/badge.svg)](https://github.com/partoska/p6a-cmd/actions/workflows/build.yml)
+[![Version](https://img.shields.io/badge/version-2.3.0-blue.svg)](https://github.com/partoska/p6a-cmd/releases/tag/v2.3.0) [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE.txt) [![Build](https://github.com/partoska/p6a-cmd/actions/workflows/build.yml/badge.svg)](https://github.com/partoska/p6a-cmd/actions/workflows/build.yml)
 [![npm](https://img.shields.io/npm/v/@partoska/p6a.svg)](https://www.npmjs.com/package/@partoska/p6a)
 
 ## What is this?
@@ -119,6 +119,7 @@ my-photos/
 | `media`    | List media items for an event              |
 | `download` | Download media for an event                |
 | `upload`   | Upload a photo to an event                 |
+| `diag`     | Send a diagnostic report to support        |
 | `help`     | Show usage information                     |
 | `version`  | Print version information                  |
 
@@ -732,6 +733,53 @@ for f in *.jpg; do
 done
 ```
 
+### `diag` - Send a Diagnostic Report
+
+When something does not work and the error does not tell you why, send a
+diagnostic report to Partoska support and quote the reference it prints (such
+as `PK-3K9C4F`). No login is needed.
+
+```bash
+p6a diag
+```
+
+The report holds the version of `p6a`, the system, the versions of libcurl and
+its TLS library, whether Partoska can be reached (host name, secure
+connection, answer) and whether a proxy is set, how far your clock is off,
+whether the login works, and the last command that failed with its error. The
+values you gave that command (names, paths, invites) and your home directory
+are taken out of the error. It never holds your login or the names of your
+events or files. Reports are anonymous unless you add `-a`, and Partoska
+deletes them after 30 days. Use `-n` to see the report before you send it, or
+to send it by mail when `p6a` cannot reach Partoska.
+
+The last failed command is kept in `diag.ini` in the config directory, with a
+random ID of the installation.
+
+**Options:**
+
+- `-D, --dir <path>` - Custom config directory (default: `~/.p6a`).
+- `-a, --account` - Send the report with your account, so support can look
+  at your events. Without a working login it goes anonymous, with a warning.
+- `-n, --dry-run` - Print the report (JSON) instead of sending it.
+- `-1` - Print the reference only (same as `-F one`).
+- `-F, --format <fmt>` - Output format: `plain` (default, with a summary of the
+  checks), `json` (`{"reference":"PK-3K9C4F","level":"anonymous"}`), `csv`,
+  `one` (the reference).
+
+**Examples:**
+
+```bash
+# Send an anonymous report and print what it found.
+p6a diag
+
+# Look at the report first.
+p6a diag -n | jq .
+
+# Send it with your account, keep only the reference.
+p6a diag -a -1
+```
+
 ### `logout` - Remove Credentials
 
 Clear your saved login credentials.
@@ -857,6 +905,8 @@ p6a sync --dir /custom/path -t ~/photos
 
 You can view your config file at `~/.p6a/p6a.ini`. It holds your login, so it is readable only by you.
 
+Next to it, `diag.ini` holds what `p6a diag` reports besides its checks: a random ID of the installation and the last command that failed.
+
 ## Technical Details
 
 ### Requirements
@@ -916,6 +966,10 @@ Errors name what failed and why, e.g. `error: Failed to fetch events: Request fa
 - Make sure the target directory exists and is writable.
 - Check disk space.
 - Try running with a fresh login: `p6a logout && p6a login`.
+
+### Still stuck?
+
+Run `p6a diag` and quote the reference it prints when you contact Partoska support. If `p6a` cannot reach Partoska at all, `p6a diag -n` prints the report for you to send by mail.
 
 ### Custom config directory not working
 
@@ -996,8 +1050,10 @@ main (void)
 - **Client.** Every call runs within a `PKClient`: its working directory and configuration (`pkOpen`), the login (`pkLogin`, `pkImport`, `pkLogout`, `pkLoginValid`), a throttle that paces the requests, the last error, a log handler and stop requests. The library keeps no global state and never prints. Use a client from one thread at a time.
 - **Errors.** Calls return a `PKStatus` (`PK_ENET` transport, `PK_EHTTP` unexpected HTTP status, `PK_EAUTH` login missing or refused, `PK_EDATA` malformed data, `PK_EFS` files, `PK_ESTOPPED`, …); `pkError (client)` holds the code (errno, libcurl code or HTTP status) and a message.
 - **Logging.** `pkLogSetHandler` and `pkLogSetLevel` route the messages of a client; without a handler it stays silent.
+- **User-Agent.** Requests send `User-Agent: p6a/<version>`; `pkSetAgent(client, "my-app", "1.0.0")` names your program first, `my-app/1.0.0 libpartoska/<version>` (since 2.3.0).
 - **Stopping.** `pkStop (client)` is async-signal-safe: call it from a `SIGINT` or `SIGTERM` handler, and requests in progress and waits end with `PK_ESTOPPED`.
 - **Calls.** `pkEventList`, `pkEventCreate`, `pkEventUpdate`, `pkEventLink`, `pkEventQr`, `pkEventCard`, `pkMediaList`, `pkMediaDownload`, `pkMediaUpdate`, `pkMediaApprove`, `pkMediaUpload`, and the steps of an upload session (`pkUploadStart`, `pkUploadChunk`, `pkUploadComplete`, `pkUploadCancel`). An expired access token is renewed on the way, a refused one is renewed once and the call repeated, and downloads that fail leave no partial file.
+- **Diagnostics.** `pkDiagSend` sends a diagnostic report your program makes (since 2.2.0) and answers its reference; `pkDiagProbe` tells how far a request to Partoska gets (host name, secure connection, answer), the server's clock, whether a proxy is set and the libcurl and TLS versions (since 2.3.0).
 - **Process.** Call `pkGlobalInit` once before the first client (it initializes libcurl) and `pkGlobalCleanup` after the last.
 
 Every package of `p6a` (and `make install` or `cmake --install`) installs the static library `libpartoska.a`, its headers `partoska.h` and `pktypes.h`, and `partoska.pc`. Link with pkg-config:

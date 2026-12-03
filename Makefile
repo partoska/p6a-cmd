@@ -28,7 +28,7 @@
 # Project configuration.
 PROJECT = p6a
 LIBRARY = partoska
-VERSION = 2.2.0
+VERSION = 2.3.0
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 LIBDIR ?= $(PREFIX)/lib
@@ -84,6 +84,7 @@ CLI_SRCS = $(SRCDIR)/cli/src/arg.c \
            $(SRCDIR)/cli/src/link.c \
            $(SRCDIR)/cli/src/sync.c \
            $(SRCDIR)/cli/src/download.c \
+           $(SRCDIR)/cli/src/diag.c \
            $(SRCDIR)/cli/src/main.c
 
 LIB_OBJS = $(LIB_SRCS:$(SRCDIR)/%.c=$(OBJDIR)/%.o)

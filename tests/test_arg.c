@@ -236,6 +236,48 @@ testStatus (void)
 }
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+ * Tests - diag
+ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+
+static PKVoid
+testDiag (void)
+{
+  PKCArg args;
+  PKChar *argv[] = { "p6a", "diag" };
+  PKChar *argvAll[] = { "p6a", "diag", "-a", "-n", "-D", "/custom/dir" };
+  PKChar *argvLong[] = { "p6a", "diag", "--account", "--dry-run" };
+  PKChar *argvJson[] = { "p6a", "diag", "-F", "json" };
+  PKChar *argvOne[] = { "p6a", "diag", "-1" };
+  PKChar *argvExtra[] = { "p6a", "diag", "now" };
+  PKChar *argvBad[] = { "p6a", "diag", "-o" };
+  PKChar *argvFmtBad[] = { "p6a", "diag", "-F", "pdf" };
+
+  PK_ASSERT_EQ (pkcArgParse (&args, 2, argv), PK_OK);
+  PK_ASSERT_EQ (args.cmd, PKC_CDIAG);
+  PK_ASSERT (args.dir == NULL);
+  PK_ASSERT_EQ (args.flags & (PKC_FACCOUNT | PKC_FDRYRUN), (PKDword)0);
+  PK_ASSERT_EQ (PKC_ARGFMT (args.flags), PKC_FMTPLAIN);
+
+  PK_ASSERT_EQ (pkcArgParse (&args, 6, argvAll), PK_OK);
+  PK_ASSERT (args.flags & PKC_FACCOUNT);
+  PK_ASSERT (args.flags & PKC_FDRYRUN);
+  PK_ASSERT_STR_EQ (args.dir, "/custom/dir");
+
+  PK_ASSERT_EQ (pkcArgParse (&args, 4, argvLong), PK_OK);
+  PK_ASSERT (args.flags & PKC_FACCOUNT);
+  PK_ASSERT (args.flags & PKC_FDRYRUN);
+
+  PK_ASSERT_EQ (pkcArgParse (&args, 4, argvJson), PK_OK);
+  PK_ASSERT_EQ (PKC_ARGFMT (args.flags), PKC_FMTJSON);
+  PK_ASSERT_EQ (pkcArgParse (&args, 3, argvOne), PK_OK);
+  PK_ASSERT_EQ (PKC_ARGFMT (args.flags), PKC_FMTONE);
+
+  PK_ASSERT_EQ (pkcArgParse (&args, 3, argvExtra), PK_EARG);
+  PK_ASSERT_EQ (pkcArgParse (&args, 3, argvBad), PK_EARG);
+  PK_ASSERT_EQ (pkcArgParse (&args, 4, argvFmtBad), PK_EARG);
+}
+
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
  * Tests - sync
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
@@ -806,6 +848,7 @@ main (void)
   PK_RUN (testLogout);
   PK_RUN (testLogoutDir);
   PK_RUN (testStatus);
+  PK_RUN (testDiag);
 
   PK_SUITE ("arg - data commands");
   PK_RUN (testSync);

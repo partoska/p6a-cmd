@@ -43,6 +43,9 @@
 
 #define PK_PATH_MAX (1024)
 
+/* Longest User-Agent value: a name and version of pkSetAgent() and ours. */
+#define PK_AGENT_MAX (128)
+
 /*
  * Messages that may carry secrets (tokens, request bodies) are only built
  * in with DEBUG_SLOW.
@@ -59,15 +62,16 @@
 
 struct PKClient
 {
-  PKCfg *cfg;                /* Configuration and login. */
-  PKChar dir[PK_PATH_MAX];   /* Working directory, or empty. */
-  PKChar ini[PK_PATH_MAX];   /* Its configuration file. */
-  PKThrottle throttle;       /* Pace of the API requests. */
-  PKError error;             /* Last failure. */
-  PKLogFn log;               /* Log handler, or NULL. */
-  PKVoid *user;              /* Passed to the log handler. */
-  PKLogLevel level;          /* Least severity logged. */
-  volatile PKSigAtomic stop; /* Set by pkStop(). */
+  PKCfg *cfg;                 /* Configuration and login. */
+  PKChar dir[PK_PATH_MAX];    /* Working directory, or empty. */
+  PKChar ini[PK_PATH_MAX];    /* Its configuration file. */
+  PKThrottle throttle;        /* Pace of the API requests. */
+  PKChar agent[PK_AGENT_MAX]; /* Value of the User-Agent header. */
+  PKError error;              /* Last failure. */
+  PKLogFn log;                /* Log handler, or NULL. */
+  PKVoid *user;               /* Passed to the log handler. */
+  PKLogLevel level;           /* Least severity logged. */
+  volatile PKSigAtomic stop;  /* Set by pkStop(). */
 };
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *

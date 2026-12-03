@@ -359,4 +359,56 @@ PKTime pkcTimeNow (void);
 PKBool pkcDateParse (const PKChar *text, PKInt *year, PKInt *month,
                      PKInt *day);
 
+/**
+ * Formats a calendar time as local ISO 8601 with the offset from UTC,
+ * "2026-12-03T10:00:00+01:00".
+ *
+ * @param dst  Destination buffer.
+ * @param size Capacity of dst in bytes, 26 at least.
+ * @param time Seconds since the epoch.
+ * @return PK_TRUE on success.
+ */
+PKBool pkcTimeFmtIso (PKChar *dst, PKSize size, PKTime time);
+
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+ * Declarations - System
+ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+
+/**
+ * Fills a buffer with random bytes from the system.
+ *
+ * @param data Buffer to fill.
+ * @param size Number of bytes.
+ * @return PK_TRUE on success.
+ */
+PKBool pkcRandom (PKVoid *data, PKSize size);
+
+/**
+ * Describes the system the tool runs on.
+ *
+ * @param os          Receives its name, e.g. "Linux", "Darwin", "Windows".
+ * @param osSize      Capacity of os in bytes.
+ * @param release     Receives its release, e.g. "6.8.0-45-generic".
+ * @param releaseSize Capacity of release in bytes.
+ * @param arch        Receives the architecture of the machine, which need
+ *                    not be that of the tool, e.g. "x86_64", "arm64".
+ * @param archSize    Capacity of arch in bytes.
+ */
+PKVoid pkcSystem (PKChar *os, PKSize osSize, PKChar *release,
+                  PKSize releaseSize, PKChar *arch, PKSize archSize);
+
+/**
+ * Tells the architecture the tool was built for.
+ *
+ * @return Static text, e.g. "x86_64", "arm64", "arm", "x86".
+ */
+const PKChar *pkcBuildArch (void);
+
+/**
+ * Gets the home directory of the user, as UTF-8.
+ *
+ * @return Static path, or NULL when unknown.
+ */
+const PKChar *pkcHomeDir (void);
+
 #endif

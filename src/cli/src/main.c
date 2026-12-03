@@ -34,6 +34,7 @@
 #include "arg.h"
 #include "card.h"
 #include "create.h"
+#include "diag.h"
 #include "download.h"
 #include "edit.h"
 #include "join.h"
@@ -437,6 +438,7 @@ pkcDoHelp (void)
   PKC_INFO ("  media               List media items for an event");
   PKC_INFO ("  download            Download media for an event");
   PKC_INFO ("  upload              Upload a media file to an event");
+  PKC_INFO ("  diag                Send a diagnostic report to support");
   PKC_INFO ("  help                Display this help message");
   PKC_INFO ("  version             Print version information");
   PKC_INFO ("");
@@ -598,6 +600,16 @@ pkcDoHelp (void)
   PKC_INFO ("  -e, --event <id>    Event ID (required)");
   PKC_INFO ("  -s, --source <file> Path to local media file (required)");
   PKC_INFO ("");
+  PKC_INFO ("Diagnostic report options:");
+  PKC_INFO (
+      "  -D, --dir <path>    Specify working directory (default: ~/.p6a)");
+  PKC_INFO ("  -a, --account       Send it with your account (default: "
+            "anonymous)");
+  PKC_INFO ("  -n, --dry-run       Print the report instead of sending it");
+  PKC_INFO ("  -1                  Print the reference only (same as -F one)");
+  PKC_INFO (
+      "  -F, --format <fmt>  Output format: plain (default), json, csv, one");
+  PKC_INFO ("");
   PKC_INFO ("Examples:");
   PKC_INFO ("  p6a login");
   PKC_INFO ("  p6a login -F json");
@@ -643,6 +655,8 @@ pkcDoHelp (void)
             "-m 7a8b9c0d-f00d-4a3b-8c5d-e6f700010203");
   PKC_INFO ("  p6a approve -e 12cafe34-5b8a-4d2e-9f01-0203a4b5c6d7 "
             "-m 7a8b9c0d-f00d-4a3b-8c5d-e6f700010203 -r");
+  PKC_INFO ("  p6a diag");
+  PKC_INFO ("  p6a diag -n");
   PKC_INFO ("  p6a logout");
   PKC_INFO ("");
 
@@ -705,9 +719,22 @@ main (PKInt argc, PKChar **argv)
         case PKC_CSTATUS:
           result = pkcDoStatus (client, PKC_ARGFMT (args.flags));
           break;
+        case PKC_CDIAG:
+          result = pkcDiag (client,
+                            (args.flags & PKC_FACCOUNT) ? PK_TRUE : PK_FALSE,
+                            (args.flags & PKC_FDRYRUN) ? PK_TRUE : PK_FALSE,
+                            PKC_ARGFMT (args.flags));
+          break;
         default:
           result = pkcDoCommand (client, &args);
           break;
+        }
+
+      // Kept for the next diagnostic report. Not logged in is the answer of
+      // status, and diag would hide the failure it is meant to report.
+      if (args.cmd != PKC_CSTATUS && args.cmd != PKC_CDIAG)
+        {
+          pkcDiagRecord (client, (PKStatus)result, argc, argv);
         }
 
       pkcSignals (NULL);

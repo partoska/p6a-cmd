@@ -1000,6 +1000,55 @@ pkcArgParseTrusted (PKCArg *args, PKInt argc, PKChar **argv)
   return PK_OK;
 }
 
+static PKInt
+pkcArgParseDiag (PKCArg *args, PKInt argc, PKChar **argv)
+{
+  static const PKCOpt opts[]
+      = { { "dir", 'D', PK_TRUE },      { "account", 'a', PK_FALSE },
+          { "dry-run", 'n', PK_FALSE }, { "one", '1', PK_FALSE },
+          { "format", 'F', PK_TRUE },   { NULL, 0, PK_FALSE } };
+  const PKChar *value;
+  PKInt c;
+  while ((c = pkcOptNext (argc, argv, opts, &value)) != -1)
+    {
+      switch (c)
+        {
+        case 'D':
+          PKC_DSLOW ("Arg: --dir=%s", value);
+          args->dir = value;
+          break;
+
+        case 'a':
+          PKC_DSLOW ("Arg: --account");
+          args->flags |= PKC_FACCOUNT;
+          break;
+
+        case 'n':
+          PKC_DSLOW ("Arg: --dry-run");
+          args->flags |= PKC_FDRYRUN;
+          break;
+
+        case '1':
+          PKC_DSLOW ("Arg: -1");
+          args->flags = (args->flags & ~(PKDword)PKC_FFMTMASK) | PKC_FFMTONE;
+          break;
+
+        case 'F':
+          PKC_DSLOW ("Arg: --format=%s", value);
+          if (pkcArgParseFmt (args, value) != PK_OK)
+            {
+              return PK_EARG;
+            }
+          break;
+
+        default:
+          return PK_EARG;
+        }
+    }
+
+  return pkcOptIndex () == argc ? PK_OK : PK_EARG;
+}
+
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
  * Definitions - Public
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
@@ -1115,6 +1164,11 @@ pkcArgParse (PKCArg *args, PKInt argc, PKChar **argv)
     {
       args->cmd = PKC_CTRUSTED;
       return pkcArgParseTrusted (args, argc - 1, &argv[1]);
+    }
+  else if (pkcStrEq (cmd, "diag"))
+    {
+      args->cmd = PKC_CDIAG;
+      return pkcArgParseDiag (args, argc - 1, &argv[1]);
     }
   else
     {
