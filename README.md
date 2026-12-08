@@ -6,7 +6,7 @@
 
 Manage and sync your event photos from [Partoska](https://www.partoska.com) — right from your terminal.
 
-[![Version](https://img.shields.io/badge/version-2.3.0-blue.svg)](https://github.com/partoska/p6a-cmd/releases/tag/v2.3.0) [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE.txt) [![Build](https://github.com/partoska/p6a-cmd/actions/workflows/build.yml/badge.svg)](https://github.com/partoska/p6a-cmd/actions/workflows/build.yml)
+[![Version](https://img.shields.io/badge/version-2.4.0-blue.svg)](https://github.com/partoska/p6a-cmd/releases/tag/v2.4.0) [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE.txt) [![Build](https://github.com/partoska/p6a-cmd/actions/workflows/build.yml/badge.svg)](https://github.com/partoska/p6a-cmd/actions/workflows/build.yml)
 [![npm](https://img.shields.io/npm/v/@partoska/p6a.svg)](https://www.npmjs.com/package/@partoska/p6a)
 
 ## What is this?
@@ -673,6 +673,7 @@ p6a download -e <id> -m <media-id> -t <file>
 **Options:**
 
 - `-e, --event <id>` - Event ID (required in both modes).
+- `-s, --size <size>` - Size to download: `original` (default, the file as uploaded), `preview` (a JPEG for screens, 1920 px on the short side and at most 3840 px on the long one; the original while Partoska has not made it yet, and for videos) or `thumbnail` (a 640 px JPEG; thumbnails of videos are saved as `IMG_*.jpg`).
 - `-D, --dir <path>` - Custom config directory (default: `~/.p6a`).
 
 All-media options:
@@ -697,6 +698,9 @@ p6a download -e 12cafe34-5b8a-4d2e-9f01-0203a4b5c6d7 -t ./photos --owner-only
 
 # Download only favorited media.
 p6a download -e 12cafe34-5b8a-4d2e-9f01-0203a4b5c6d7 -t ./favorites --favorite-only
+
+# Download screen-sized copies instead of the originals.
+p6a download -e 12cafe34-5b8a-4d2e-9f01-0203a4b5c6d7 -t ./screen --size preview
 
 # Download a single media item.
 p6a download -e 12cafe34-5b8a-4d2e-9f01-0203a4b5c6d7 -m 7a8b9c0d-f00d-4a3b-8c5d-e6f700010203 -t photo.jpg
@@ -1052,7 +1056,7 @@ main (void)
 - **Logging.** `pkLogSetHandler` and `pkLogSetLevel` route the messages of a client; without a handler it stays silent.
 - **User-Agent.** Requests send `User-Agent: p6a/<version>`; `pkSetAgent(client, "my-app", "1.0.0")` names your program first, `my-app/1.0.0 libpartoska/<version>` (since 2.3.0).
 - **Stopping.** `pkStop (client)` is async-signal-safe: call it from a `SIGINT` or `SIGTERM` handler, and requests in progress and waits end with `PK_ESTOPPED`.
-- **Calls.** `pkEventList`, `pkEventCreate`, `pkEventUpdate`, `pkEventLink`, `pkEventQr`, `pkEventCard`, `pkMediaList`, `pkMediaDownload`, `pkMediaUpdate`, `pkMediaApprove`, `pkMediaUpload`, and the steps of an upload session (`pkUploadStart`, `pkUploadChunk`, `pkUploadComplete`, `pkUploadCancel`). An expired access token is renewed on the way, a refused one is renewed once and the call repeated, and downloads that fail leave no partial file.
+- **Calls.** `pkEventList`, `pkEventCreate`, `pkEventUpdate`, `pkEventLink`, `pkEventQr`, `pkEventCard`, `pkMediaList`, `pkMediaDownload` (`pkMediaDownloadSize` for a size: `PK_MEDIA_ORIGINAL`, `PK_MEDIA_PREVIEW` or `PK_MEDIA_THUMBNAIL`, since 2.4.0), `pkMediaUpdate`, `pkMediaApprove`, `pkMediaUpload`, and the steps of an upload session (`pkUploadStart`, `pkUploadChunk`, `pkUploadComplete`, `pkUploadCancel`). An expired access token is renewed on the way, a refused one is renewed once and the call repeated, and downloads that fail leave no partial file.
 - **Diagnostics.** `pkDiagSend` sends a diagnostic report your program makes (since 2.2.0) and answers its reference; `pkDiagProbe` tells how far a request to Partoska gets (host name, secure connection, answer), the server's clock, whether a proxy is set and the libcurl and TLS versions (since 2.3.0).
 - **Process.** Call `pkGlobalInit` once before the first client (it initializes libcurl) and `pkGlobalCleanup` after the last.
 

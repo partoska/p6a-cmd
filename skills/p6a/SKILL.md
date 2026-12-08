@@ -4,7 +4,7 @@ description: Construct p6a CLI commands and workflows for Partoska.com photo-sha
 license: MIT
 metadata:
   author: Partoska Laboratory
-  version: "2.7.0"
+  version: "2.8.0"
 ---
 
 # p6a CLI Skill
@@ -169,9 +169,12 @@ p6a download -e <event-id> -t ./photos -f
 
 # Download a single media item by ID
 p6a download -e <event-id> -m <media-id> -t ./output.jpg
+
+# Download screen-sized JPEGs instead of the originals
+p6a download -e <event-id> -t ./photos -s preview
 ```
 
-Files are named `IMG_0001.jpg`, `MOV_0001.mp4`, etc., sequentially from existing files.
+Files are named `IMG_0001.jpg`, `MOV_0001.mp4`, etc., sequentially from existing files. `-s` picks the size: `original` (default, full quality), `preview` (JPEG of 1920 px on the short side, for screens and slides; videos stay videos) or `thumbnail` (640 px JPEG).
 
 ### Upload a Photo
 

@@ -581,11 +581,38 @@ testDownload (void)
   PK_ASSERT_STR_EQ (args.c.download.target, "./out");
   PK_ASSERT (args.c.download.media == NULL);
 
+  PK_ASSERT_EQ (args.c.download.size, PK_MEDIA_ORIGINAL);
+
   PK_ASSERT_EQ (pkcArgParse (&args, 8, argvSingle), PK_OK);
   PK_ASSERT_STR_EQ (args.c.download.media, "media-uuid");
   PK_ASSERT_STR_EQ (args.c.download.target, "photo.jpg");
 
   PK_ASSERT_EQ (pkcArgParse (&args, 2, argvNone), PK_EARG);
+}
+
+static PKVoid
+testDownloadSize (void)
+{
+  PKCArg args;
+  PKChar *argvPreview[] = { "p6a", "download", "-e", "event-uuid",
+                            "-t",  "./out",    "-s", "preview" };
+  PKChar *argvThumbnail[] = { "p6a", "download", "-e",     "event-uuid",
+                              "-t",  "./out",    "--size", "thumbnail" };
+  PKChar *argvOriginal[] = { "p6a", "download", "-e",     "event-uuid",
+                             "-t",  "./out",    "--size", "original" };
+  PKChar *argvUnknown[] = { "p6a", "download", "-e", "event-uuid",
+                            "-t",  "./out",    "-s", "poster" };
+
+  PK_ASSERT_EQ (pkcArgParse (&args, 8, argvPreview), PK_OK);
+  PK_ASSERT_EQ (args.c.download.size, PK_MEDIA_PREVIEW);
+
+  PK_ASSERT_EQ (pkcArgParse (&args, 8, argvThumbnail), PK_OK);
+  PK_ASSERT_EQ (args.c.download.size, PK_MEDIA_THUMBNAIL);
+
+  PK_ASSERT_EQ (pkcArgParse (&args, 8, argvOriginal), PK_OK);
+  PK_ASSERT_EQ (args.c.download.size, PK_MEDIA_ORIGINAL);
+
+  PK_ASSERT_EQ (pkcArgParse (&args, 8, argvUnknown), PK_EARG);
 }
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
@@ -860,6 +887,7 @@ main (void)
   PK_RUN (testLink);
   PK_RUN (testMedia);
   PK_RUN (testDownload);
+  PK_RUN (testDownloadSize);
   PK_RUN (testUpload);
   PK_RUN (testEdit);
   PK_RUN (testApprove);

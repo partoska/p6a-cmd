@@ -17,10 +17,10 @@ Download the batch into a fresh temporary review directory and look at the files
 ```bash
 EID=$(p6a list -q "Company Party" -1 | head -1)
 DIR=$(mktemp -d)
-p6a download -e "$EID" -m <media-id> -t "$DIR/<media-id>.jpg"
+p6a download -e "$EID" -m <media-id> -s preview -t "$DIR/<media-id>.jpg"
 ```
 
-- **Shrink before viewing.** Originals are large; when `sips` (macOS) or ImageMagick is available, look at a smaller copy (`sips -Z 1024 in.jpg --out small.jpg`, `magick in.jpg -resize 1024x1024 small.jpg`).
+- **Shrink before viewing.** The preview (`-s preview`, 1920 px on the short side) is enough to judge and much smaller than the original; when `sips` (macOS) or ImageMagick is available, look at a smaller copy (`sips -Z 1024 in.jpg --out small.jpg`, `magick in.jpg -resize 1024x1024 small.jpg`).
 - **Batch and log.** Download a whole batch in one command, then open all its files in the same turn — a few round trips per batch instead of several per photo. Keep batches to roughly 10–20 photos, and keep a running log (e.g. a `decisions.tsv` of media id → decision → reason) so the final report doesn't depend on photos still being in context. If you stop before the end, say how far you got.
 - **Narrow first.** Use `p6a media -F json` with `jq` (approval state, favorites, timestamps) to download as few photos as the task needs.
 - **Check downloads.** If a download fails, leave that photo pending and tell the user; never approve it unseen.

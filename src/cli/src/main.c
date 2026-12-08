@@ -372,12 +372,13 @@ pkcDoCommand (PKClient *client, const PKCArg *args)
     case PKC_CDOWNLOAD:
       if (args->c.download.media)
         {
-          return pkcDownloadSingle (client, args->c.download.event,
-                                    args->c.download.media,
-                                    args->c.download.target);
+          return pkcDownloadSingle (
+              client, args->c.download.event, args->c.download.media,
+              args->c.download.size, args->c.download.target);
         }
       return pkcDownloadAll (client, args->c.download.event,
-                             args->c.download.target, owner, favorite);
+                             args->c.download.target, args->c.download.size,
+                             owner, favorite);
     case PKC_CUPLOAD:
       return pkcDoUpload (client, args->c.upload.event, args->c.upload.source);
     case PKC_CEDIT:
@@ -584,6 +585,11 @@ pkcDoHelp (void)
   PKC_INFO (
       "  -D, --dir <path>    Specify working directory (default: ~/.p6a)");
   PKC_INFO ("  -e, --event <id>    Event ID (required)");
+  PKC_INFO (
+      "  -s, --size <size>   Size: original (default), preview (JPEG for "
+      "screens,");
+  PKC_INFO ("                      1920 px on the short side) or thumbnail "
+            "(640 px JPEG)");
   PKC_INFO ("");
   PKC_INFO ("  All-media mode (mutually exclusive with single-media):");
   PKC_INFO ("  -t, --target <path> Target directory (required)");
@@ -645,6 +651,9 @@ pkcDoHelp (void)
       "--owner-only");
   PKC_INFO ("  p6a download -e 12cafe34-5b8a-4d2e-9f01-0203a4b5c6d7 "
             "-m 7a8b9c0d-f00d-4a3b-8c5d-e6f700010203 -t photo.jpg");
+  PKC_INFO (
+      "  p6a download -e 12cafe34-5b8a-4d2e-9f01-0203a4b5c6d7 -t ./photos "
+      "-s preview");
   PKC_INFO (
       "  p6a upload -e 12cafe34-5b8a-4d2e-9f01-0203a4b5c6d7 -s photo.jpg");
   PKC_INFO ("  p6a edit -e 12cafe34-5b8a-4d2e-9f01-0203a4b5c6d7 "

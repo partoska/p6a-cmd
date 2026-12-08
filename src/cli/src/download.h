@@ -45,26 +45,31 @@
  * @param client   Logged-in client.
  * @param event  UUID of the event that owns the media.
  * @param media  UUID of the media item to download.
+ * @param size   Size to download.
  * @param output Destination file path.
  * @return PK_OK on success, or a PK_E* error code on failure.
  */
 PKInt pkcDownloadSingle (PKClient *client, const PKChar *event,
-                         const PKChar *media, const PKChar *output);
+                         const PKChar *media, PKMediaSize size,
+                         const PKChar *output);
 
 /**
  * Downloads all media for an event to a local directory.
  *
  * Files are named sequentially (IMG_XXXX.jpg, MOV_XXXX.mp4/mov) based
- * on existing files found in the target directory.
+ * on existing files found in the target directory; thumbnails of videos are
+ * JPEGs, named IMG_XXXX.jpg.
  *
  * @param client   Logged-in client.
  * @param event    UUID of the event to download.
  * @param target   Destination directory path.
+ * @param size     Size to download.
  * @param owner    When true, restricts download to media owned by the user.
  * @param favorite When true, restricts download to favorited media.
  * @return PK_OK on success, or a PK_E* error code on failure.
  */
 PKInt pkcDownloadAll (PKClient *client, const PKChar *event,
-                      const PKChar *target, PKBool owner, PKBool favorite);
+                      const PKChar *target, PKMediaSize size, PKBool owner,
+                      PKBool favorite);
 
 #endif

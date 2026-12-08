@@ -89,7 +89,7 @@ For *any* asset type, ask yourself whether a real photo from the event would mak
 3. Download a few candidates in full quality: `p6a download -e <event-id> -m <media-id> -t <path>`.
 4. Offer 1–3 thematically appropriate options to the user; let them pick.
 
-Full-quality embedding is straightforward here — `p6a download` fetches the original file, ready to incorporate into the final deliverable.
+Full-quality embedding is straightforward here — `p6a download` fetches the original file, ready to incorporate into the final deliverable. For screen-only deliverables (slides, HTML pages, social posts), `-s preview` (1920 px on the short side) is enough and much smaller.
 
 ### When the event is new, empty, or has no relevant photos
 

@@ -61,6 +61,15 @@ pkPath (PKClient *client, PKChar *path, PKSize size, const PKChar *fmt, ...)
   return PK_OK;
 }
 
+/* Name of a media size in the API's size parameter, or NULL. */
+static const PKChar *
+pkMediaSizeName (PKMediaSize size)
+{
+  static const PKChar *const names[] = { "original", "preview", "thumbnail" };
+  return (PKInt)size >= 0 && (PKSize)size < PK_COUNTOF (names) ? names[size]
+                                                               : NULL;
+}
+
 /* Appends "&name=value" (or "?name=value" first) with value
  * percent-encoded (RFC 3986), refusing to truncate. */
 static PKStatus
@@ -844,11 +853,27 @@ PKStatus
 pkMediaDownload (PKClient *client, const PKChar *event, const PKChar *media,
                  const PKChar *path)
 {
+  return pkMediaDownloadSize (client, event, media, PK_MEDIA_ORIGINAL, path);
+}
+
+PKStatus
+pkMediaDownloadSize (PKClient *client, const PKChar *event,
+                     const PKChar *media, PKMediaSize size, const PKChar *path)
+{
+  const PKChar *name = pkMediaSizeName (size);
   PKChar url[PATH_MAX_API];
-  PKStatus status = event && media
-                        ? pkPath (client, url, sizeof (url),
-                                  "/event/%s/media/%s", event, media)
-                        : pkFail (client, PK_EARG, 0, "No event or media");
+  PKStatus status
+      = !event || !media ? pkFail (client, PK_EARG, 0, "No event or media")
+        : !name
+            ? pkFail (client, PK_EARG, 0, "Unknown media size %d", (PKInt)size)
+            : pkPath (client, url, sizeof (url), "/event/%s/media/%s", event,
+                      media);
+
+  // The original is the API's default; asked for without a size.
+  if (status == PK_OK && size != PK_MEDIA_ORIGINAL)
+    {
+      status = pkQuery (client, url, sizeof (url), "size", name);
+    }
 
   return status == PK_OK ? pkFetch (client, url, path) : status;
 }

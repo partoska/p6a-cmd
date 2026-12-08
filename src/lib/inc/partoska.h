@@ -40,7 +40,7 @@
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
 #define PK_VERSION_MAJOR 2
-#define PK_VERSION_MINOR 3
+#define PK_VERSION_MINOR 4
 #define PK_VERSION_PATCH 0
 #define PK_VERSION_STRING                                                     \
   PK_XSTR (PK_VERSION_MAJOR)                                                  \
@@ -89,6 +89,17 @@ extern "C"
     PK_LOG_WARNING,   /**< Problems the call recovered from. */
     PK_LOG_SILENT     /**< Threshold only: suppresses every message. */
   } PKLogLevel;
+
+  /** Size of a media item to download; see pkMediaDownloadSize(). */
+  typedef enum PKMediaSize
+  {
+    PK_MEDIA_ORIGINAL = 0, /**< The file as uploaded. */
+    PK_MEDIA_PREVIEW,      /**< JPEG for screens: 1920 px on the short side, at
+                               most 3840 px on the long one, never enlarged.
+                               The original until the server has made it, and
+                               for videos. */
+    PK_MEDIA_THUMBNAIL     /**< JPEG thumbnail, 640 px on the short side. */
+  } PKMediaSize;
 
   /**
    * Receives the log messages of a client.
@@ -538,7 +549,8 @@ extern "C"
   PKVoid pkMediaListFree (PKMediaList *list);
 
   /**
-   * Downloads a media file.
+   * Downloads a media file as it was uploaded; pkMediaDownloadSize() with
+   * PK_MEDIA_ORIGINAL.
    *
    * @param client Logged-in client.
    * @param event  UUID of the event.
@@ -548,6 +560,23 @@ extern "C"
    */
   PKStatus pkMediaDownload (PKClient *client, const PKChar *event,
                             const PKChar *media, const PKChar *path);
+
+  /**
+   * Downloads a media file in one of its sizes.
+   *
+   * @param client Logged-in client.
+   * @param event  UUID of the event.
+   * @param media  UUID of the media item.
+   * @param size   Size; PK_MEDIA_PREVIEW and PK_MEDIA_THUMBNAIL are JPEGs,
+   *               but PK_MEDIA_PREVIEW gets the original while the server
+   *               has not made it yet, and for videos.
+   * @param path   Destination file; removed again on failure.
+   * @return PK_OK on success, or a PK_E* status (PK_EARG for an unknown
+   *         size).
+   */
+  PKStatus pkMediaDownloadSize (PKClient *client, const PKChar *event,
+                                const PKChar *media, PKMediaSize size,
+                                const PKChar *path);
 
   /**
    * Partially updates a media item.

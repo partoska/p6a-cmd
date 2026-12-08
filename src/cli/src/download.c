@@ -50,11 +50,12 @@
 
 static PKInt
 pkcDownloadOne (PKClient *client, const PKChar *event, const PKMedia *media,
-                const PKChar *dir)
+                PKMediaSize size, const PKChar *dir)
 {
+  // Thumbnails are JPEGs, of videos too; a preview of a video is the video.
   const PKChar *pre = "";
   const PKChar *ext = "";
-  if (pkcStrFindStr (media->type, "image/jpeg"))
+  if (size == PK_MEDIA_THUMBNAIL || pkcStrFindStr (media->type, "image/jpeg"))
     {
       pre = "IMG";
       ext = ".jpg";
@@ -97,7 +98,7 @@ pkcDownloadOne (PKClient *client, const PKChar *event, const PKMedia *media,
       return PK_EFS;
     }
 
-  PKStatus status = pkMediaDownload (client, event, media->id, path);
+  PKStatus status = pkMediaDownloadSize (client, event, media->id, size, path);
   if (status != PK_OK)
     {
       pkcReport (client, "Failed to download media");
@@ -112,7 +113,7 @@ pkcDownloadOne (PKClient *client, const PKChar *event, const PKMedia *media,
 
 PKInt
 pkcDownloadSingle (PKClient *client, const PKChar *event, const PKChar *media,
-                   const PKChar *output)
+                   PKMediaSize size, const PKChar *output)
 {
   if (!client || !event || !media || !output)
     {
@@ -120,7 +121,7 @@ pkcDownloadSingle (PKClient *client, const PKChar *event, const PKChar *media,
       return PK_EARG;
     }
 
-  PKStatus status = pkMediaDownload (client, event, media, output);
+  PKStatus status = pkMediaDownloadSize (client, event, media, size, output);
   if (status != PK_OK)
     {
       pkcReport (client, "Failed to download media");
@@ -131,7 +132,7 @@ pkcDownloadSingle (PKClient *client, const PKChar *event, const PKChar *media,
 
 PKInt
 pkcDownloadAll (PKClient *client, const PKChar *event, const PKChar *target,
-                PKBool owner, PKBool favorite)
+                PKMediaSize size, PKBool owner, PKBool favorite)
 {
   if (!client || !event || !target)
     {
@@ -170,7 +171,7 @@ pkcDownloadAll (PKClient *client, const PKChar *event, const PKChar *target,
           continue;
         }
 
-      result = pkcDownloadOne (client, event, m, target);
+      result = pkcDownloadOne (client, event, m, size, target);
       if (result != PK_OK)
         {
           break;

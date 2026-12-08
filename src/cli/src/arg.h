@@ -166,6 +166,7 @@ typedef struct PKCArgs
       const PKChar *event;
       const PKChar *target;
       const PKChar *media;
+      PKMediaSize size;
     } download;
     struct
     {

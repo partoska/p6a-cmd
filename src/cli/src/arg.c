@@ -35,6 +35,29 @@
 #include "pktypes.h"
 #include "plat.h"
 
+/* Reads a media size by the name the API gives it. */
+static PKInt
+pkcArgSize (const PKChar *value, PKMediaSize *size)
+{
+  static const struct
+  {
+    const PKChar *name;
+    PKMediaSize size;
+  } sizes[] = { { "original", PK_MEDIA_ORIGINAL },
+                { "preview", PK_MEDIA_PREVIEW },
+                { "thumbnail", PK_MEDIA_THUMBNAIL } };
+  for (PKSize i = 0; i < PK_COUNTOF (sizes); ++i)
+    {
+      if (pkcStrEq (value, sizes[i].name))
+        {
+          *size = sizes[i].size;
+          return PK_OK;
+        }
+    }
+
+  return PK_EARG;
+}
+
 static PKInt
 pkcArgParseFmt (PKCArg *args, const PKChar *value)
 {
@@ -556,6 +579,7 @@ pkcArgParseDownload (PKCArg *args, PKInt argc, PKChar **argv)
                                  { "event", 'e', PK_TRUE },
                                  { "media", 'm', PK_TRUE },
                                  { "target", 't', PK_TRUE },
+                                 { "size", 's', PK_TRUE },
                                  { "owner-only", 'o', PK_FALSE },
                                  { "favorite-only", 'f', PK_FALSE },
                                  { NULL, 0, PK_FALSE } };
@@ -583,6 +607,14 @@ pkcArgParseDownload (PKCArg *args, PKInt argc, PKChar **argv)
         case 't':
           PKC_DSLOW ("Arg: --target=%s", value);
           args->c.download.target = value;
+          break;
+
+        case 's':
+          PKC_DSLOW ("Arg: --size=%s", value);
+          if (pkcArgSize (value, &args->c.download.size) != PK_OK)
+            {
+              return PK_EARG;
+            }
           break;
 
         case 'o':
