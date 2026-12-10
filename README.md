@@ -6,7 +6,7 @@
 
 Manage and sync your event photos from [Partoska](https://www.partoska.com) — right from your terminal.
 
-[![Version](https://img.shields.io/badge/version-2.4.0-blue.svg)](https://github.com/partoska/p6a-cmd/releases/tag/v2.4.0) [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE.txt) [![Build](https://github.com/partoska/p6a-cmd/actions/workflows/build.yml/badge.svg)](https://github.com/partoska/p6a-cmd/actions/workflows/build.yml)
+[![Version](https://img.shields.io/badge/version-2.5.0-blue.svg)](https://github.com/partoska/p6a-cmd/releases/tag/v2.5.0) [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE.txt) [![Build](https://github.com/partoska/p6a-cmd/actions/workflows/build.yml/badge.svg)](https://github.com/partoska/p6a-cmd/actions/workflows/build.yml)
 [![npm](https://img.shields.io/npm/v/@partoska/p6a.svg)](https://www.npmjs.com/package/@partoska/p6a)
 
 ## What is this?
@@ -111,6 +111,7 @@ my-photos/
 | `update`   | Update an existing event                   |
 | `join`     | Join an event with an invite code or link  |
 | `trusted`  | Show or change trusted guests              |
+| `shader`   | Show or change the photo look              |
 | `edit`     | Update a media item                        |
 | `approve`  | Approve or revoke approval of a media item |
 | `qr`       | Download QR code for an event              |
@@ -454,6 +455,53 @@ anna@firm.cz
 ```
 
 With `-F json`, the output is an array of the entries, e.g. `["@example.com","anna@firm.cz"]`. The server does not tell which pending guests a change approved; `p6a list` shows your own access, organizers see the guests in Partoska.
+
+### `shader` - Photo Look
+
+Show or change an event's photo look: a Partoska Shader script that Partoska runs on every JPEG photo of the event, for an instant-film frame, a date stamp, film grain or any other look. The script is TypeScript (not GLSL) for `@partoska/p6a-shader`: it imports `defineShader` from `@partoska/p6a-shader/v1` and draws with a Canvas-2D-like context. Requires admin permission.
+
+```bash
+p6a shader -e <id> [-f <file>] [-o | -O]
+```
+
+Without changes, the command prints the look. With `-f`, it saves the script from the file; with `-o` or `-O`, it turns the look on or off; both go in one request, and the command prints the look the server saved. The server checks a script before it saves it: one that does not compile is refused with the line and column of the problem, and nothing changes. Turning the look on needs a saved script.
+
+While the look is on, guests see a photo only once the current script has rendered it (about 2 seconds a photo), so saving a different script hides the photos from guests until they are rendered again; turning the look off shows the plain photos at once. Videos and the uploaded originals are never changed. Photos the script fails on stay hidden from guests; the errors say why and on which line.
+
+**Options:**
+
+- `-e, --event <id>` - Event ID (required).
+- `-f, --file <path>` - Save the script in this file (at most 64 KiB).
+- `-o, --on` - Turn the look on.
+- `-O, --off` - Turn the look off.
+- `-1` - Print the script only (same as `-F one`).
+- `-F, --format <fmt>` - Output format: `plain` (default), `json`, `csv`, `one`.
+- `-D, --dir <path>` - Custom config directory (default: `~/.p6a`).
+
+**Examples:**
+
+```bash
+# Show the look and how far rendering got.
+p6a shader -e 12cafe34-5b8a-4d2e-9f01-0203a4b5c6d7
+
+# Edit the script: save it to a file, change it, save it back and turn it on.
+p6a shader -e 12cafe34-5b8a-4d2e-9f01-0203a4b5c6d7 -1 > look.ts
+p6a shader -e 12cafe34-5b8a-4d2e-9f01-0203a4b5c6d7 -f look.ts --on
+
+# Show the plain photos again.
+p6a shader -e 12cafe34-5b8a-4d2e-9f01-0203a4b5c6d7 --off
+```
+
+Output:
+
+```
+Look:     on
+Script:   API v1, saved 2026-12-10T10:21:01Z
+Progress: 41 of 120 photo(s) rendered, 1 failed
+Error:    1 photo(s): line 12: Cannot read properties of undefined
+```
+
+With `-F json`, the output holds the whole look, the script included: `enabled`, `shader` (`id`, `version`, `created`, `code`, or `null`), `progress` (`photos`, `shaded`, `failed`, `stopped`) and `errors`. `stopped` means rendering gave up because the script failed on several photos and rendered none; save a fixed script to try again.
 
 ### `edit` - Update a Media Item
 
@@ -1056,7 +1104,7 @@ main (void)
 - **Logging.** `pkLogSetHandler` and `pkLogSetLevel` route the messages of a client; without a handler it stays silent.
 - **User-Agent.** Requests send `User-Agent: p6a/<version>`; `pkSetAgent(client, "my-app", "1.0.0")` names your program first, `my-app/1.0.0 libpartoska/<version>` (since 2.3.0).
 - **Stopping.** `pkStop (client)` is async-signal-safe: call it from a `SIGINT` or `SIGTERM` handler, and requests in progress and waits end with `PK_ESTOPPED`.
-- **Calls.** `pkEventList`, `pkEventCreate`, `pkEventUpdate`, `pkEventLink`, `pkEventQr`, `pkEventCard`, `pkMediaList`, `pkMediaDownload` (`pkMediaDownloadSize` for a size: `PK_MEDIA_ORIGINAL`, `PK_MEDIA_PREVIEW` or `PK_MEDIA_THUMBNAIL`, since 2.4.0), `pkMediaUpdate`, `pkMediaApprove`, `pkMediaUpload`, and the steps of an upload session (`pkUploadStart`, `pkUploadChunk`, `pkUploadComplete`, `pkUploadCancel`). An expired access token is renewed on the way, a refused one is renewed once and the call repeated, and downloads that fail leave no partial file.
+- **Calls.** `pkEventList`, `pkEventCreate`, `pkEventUpdate`, `pkEventLink`, `pkEventQr`, `pkEventCard`, `pkEventShader` and `pkEventShaderSet` (the photo look, freed with `pkShaderFree`; since 2.5.0), `pkMediaList`, `pkMediaDownload` (`pkMediaDownloadSize` for a size: `PK_MEDIA_ORIGINAL`, `PK_MEDIA_PREVIEW` or `PK_MEDIA_THUMBNAIL`, since 2.4.0), `pkMediaUpdate`, `pkMediaApprove`, `pkMediaUpload`, and the steps of an upload session (`pkUploadStart`, `pkUploadChunk`, `pkUploadComplete`, `pkUploadCancel`). An expired access token is renewed on the way, a refused one is renewed once and the call repeated, and downloads that fail leave no partial file.
 - **Diagnostics.** `pkDiagSend` sends a diagnostic report your program makes (since 2.2.0) and answers its reference; `pkDiagProbe` tells how far a request to Partoska gets (host name, secure connection, answer), the server's clock, whether a proxy is set and the libcurl and TLS versions (since 2.3.0).
 - **Process.** Call `pkGlobalInit` once before the first client (it initializes libcurl) and `pkGlobalCleanup` after the last.
 

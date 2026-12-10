@@ -47,6 +47,7 @@
 #include "plat.h"
 #include "qr.h"
 #include "report.h"
+#include "shader.h"
 #include "sync.h"
 #include "trusted.h"
 #include "update.h"
@@ -207,6 +208,9 @@ pkcValidate (const PKCArg *args)
       break;
     case PKC_CTRUSTED:
       missing = !args->c.trusted.event ? "Event ID is required" : NULL;
+      break;
+    case PKC_CSHADER:
+      missing = !args->c.shader.event ? "Event ID is required" : NULL;
       break;
     default:
       break;
@@ -399,6 +403,9 @@ pkcDoCommand (PKClient *client, const PKCArg *args)
                          args->c.trusted.adds, args->c.trusted.remove,
                          args->c.trusted.removes,
                          (args->flags & PKC_FCLEAR) ? PK_TRUE : PK_FALSE, fmt);
+    case PKC_CSHADER:
+      return pkcShader (client, args->c.shader.event, args->c.shader.file,
+                        PKC_ARGON (args->flags), fmt);
     default:
       PKC_ERROR ("Unknown command");
       return PK_EARG;
@@ -429,6 +436,8 @@ pkcDoHelp (void)
   PKC_INFO ("  update              Update an existing event");
   PKC_INFO ("  join                Join an event with an invite code or link");
   PKC_INFO ("  trusted             Show or change trusted guests");
+  PKC_INFO ("  shader              Show or change the photo look (shader "
+            "script)");
   PKC_INFO ("  edit                Update a media item");
   PKC_INFO (
       "  approve             Approve or revoke approval of a media item");
@@ -521,6 +530,18 @@ pkcDoHelp (void)
   PKC_INFO ("  -c, --clear         Empty the list first");
   PKC_INFO ("  -1                  Print entries only, one per line (same as "
             "-F one)");
+  PKC_INFO (
+      "  -F, --format <fmt>  Output format: plain (default), json, csv, one");
+  PKC_INFO ("");
+  PKC_INFO ("Photo look (shader) options:");
+  PKC_INFO (
+      "  -D, --dir <path>    Specify working directory (default: ~/.p6a)");
+  PKC_INFO ("  -e, --event <id>    Event ID (required)");
+  PKC_INFO ("  -f, --file <path>   Save this script (TypeScript for "
+            "@partoska/p6a-shader)");
+  PKC_INFO ("  -o, --on            Turn the look on (needs a saved script)");
+  PKC_INFO ("  -O, --off           Turn the look off");
+  PKC_INFO ("  -1                  Print the script only (same as -F one)");
   PKC_INFO (
       "  -F, --format <fmt>  Output format: plain (default), json, csv, one");
   PKC_INFO ("");
@@ -632,6 +653,12 @@ pkcDoHelp (void)
   PKC_INFO ("  p6a trusted -e 12cafe34-5b8a-4d2e-9f01-0203a4b5c6d7");
   PKC_INFO ("  p6a trusted -e 12cafe34-5b8a-4d2e-9f01-0203a4b5c6d7 "
             "-a @example.com -a anna@firm.cz");
+  PKC_INFO ("  p6a shader -e 12cafe34-5b8a-4d2e-9f01-0203a4b5c6d7");
+  PKC_INFO ("  p6a shader -e 12cafe34-5b8a-4d2e-9f01-0203a4b5c6d7 -1 "
+            "> look.ts");
+  PKC_INFO ("  p6a shader -e 12cafe34-5b8a-4d2e-9f01-0203a4b5c6d7 "
+            "-f look.ts --on");
+  PKC_INFO ("  p6a shader -e 12cafe34-5b8a-4d2e-9f01-0203a4b5c6d7 --off");
   PKC_INFO ("  p6a sync -t ./photos -f");
   PKC_INFO ("  p6a sync --target ./media --owner-only");
   PKC_INFO ("  p6a qr -e 12cafe34-5b8a-4d2e-9f01-0203a4b5c6d7");

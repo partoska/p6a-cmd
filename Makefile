@@ -28,7 +28,7 @@
 # Project configuration.
 PROJECT = p6a
 LIBRARY = partoska
-VERSION = 2.4.0
+VERSION = 2.5.0
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 LIBDIR ?= $(PREFIX)/lib

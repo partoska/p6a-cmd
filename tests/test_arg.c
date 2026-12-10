@@ -834,6 +834,45 @@ testTrustedLimit (void)
 }
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+ * Tests - shader
+ * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+
+static PKVoid
+testShader (void)
+{
+  PKCArg args;
+  PKChar *argv[] = { "p6a", "shader", "-e", "event-uuid" };
+  PKChar *argvSet[] = { "p6a",     "shader", "-e", "event-uuid", "-f",
+                        "look.ts", "--on",   "-F", "json" };
+  PKChar *argvOff[] = { "p6a", "shader", "--event", "event-uuid", "-O", "-1" };
+  PKChar *argvLast[] = { "p6a", "shader", "-e", "event-uuid", "-o", "--off" };
+  PKChar *argvNone[] = { "p6a", "shader", "--on" };
+  PKChar *argvBare[] = { "p6a", "shader", "-e", "event-uuid", "-f" };
+
+  PK_ASSERT_EQ (pkcArgParse (&args, 4, argv), PK_OK);
+  PK_ASSERT_EQ (args.cmd, PKC_CSHADER);
+  PK_ASSERT_STR_EQ (args.c.shader.event, "event-uuid");
+  PK_ASSERT (args.c.shader.file == NULL);
+  PK_ASSERT_EQ (PKC_ARGON (args.flags), -1);
+
+  PK_ASSERT_EQ (pkcArgParse (&args, 9, argvSet), PK_OK);
+  PK_ASSERT_STR_EQ (args.c.shader.file, "look.ts");
+  PK_ASSERT_EQ (PKC_ARGON (args.flags), 1);
+  PK_ASSERT_EQ (PKC_ARGFMT (args.flags), PKC_FMTJSON);
+
+  PK_ASSERT_EQ (pkcArgParse (&args, 6, argvOff), PK_OK);
+  PK_ASSERT_EQ (PKC_ARGON (args.flags), 0);
+  PK_ASSERT_EQ (PKC_ARGFMT (args.flags), PKC_FMTONE);
+
+  // The last of --on and --off wins, as --public and --private do.
+  PK_ASSERT_EQ (pkcArgParse (&args, 6, argvLast), PK_OK);
+  PK_ASSERT_EQ (PKC_ARGON (args.flags), 0);
+
+  PK_ASSERT_EQ (pkcArgParse (&args, 3, argvNone), PK_EARG);
+  PK_ASSERT_EQ (pkcArgParse (&args, 5, argvBare), PK_EARG);
+}
+
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
  * Tests - flags cleared between calls
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
@@ -894,6 +933,7 @@ main (void)
   PK_RUN (testJoin);
   PK_RUN (testTrusted);
   PK_RUN (testTrustedLimit);
+  PK_RUN (testShader);
 
   PK_SUITE ("arg - state isolation");
   PK_RUN (testFlagsCleared);

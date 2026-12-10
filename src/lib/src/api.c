@@ -711,6 +711,166 @@ pkStringListFree (PKStringList *list)
   list->count = 0;
 }
 
+/* An integer member, or fallback when it is missing or not a number. */
+static PKInt
+pkJsonInt (const cJSON *json, const PKChar *name, PKInt fallback)
+{
+  const cJSON *item = cJSON_GetObjectItemCaseSensitive (json, name);
+  return cJSON_IsNumber (item) ? item->valueint : fallback;
+}
+
+/* Reads a look as GET and PUT on /event/{id}/shader give it. */
+static PKStatus
+pkParseShader (PKClient *client, const cJSON *json, PKShader *shader)
+{
+  const cJSON *enabled = cJSON_GetObjectItemCaseSensitive (json, "enabled");
+  const cJSON *progress = cJSON_GetObjectItemCaseSensitive (json, "progress");
+  const cJSON *errors = cJSON_GetObjectItemCaseSensitive (json, "errors");
+  const cJSON *script = cJSON_GetObjectItemCaseSensitive (json, "shader");
+  if (!cJSON_IsBool (enabled) || !cJSON_IsObject (progress)
+      || !cJSON_IsArray (errors)
+      || !(cJSON_IsNull (script) || cJSON_IsObject (script)))
+    {
+      return pkFail (client, PK_EDATA, 0, "Malformed look");
+    }
+
+  shader->enabled = cJSON_IsTrue (enabled) ? PK_TRUE : PK_FALSE;
+  shader->photos = pkJsonInt (progress, "photos", 0);
+  shader->shaded = pkJsonInt (progress, "shaded", 0);
+  shader->failed = pkJsonInt (progress, "failed", 0);
+  shader->stopped
+      = cJSON_IsTrue (cJSON_GetObjectItemCaseSensitive (progress, "stopped"))
+            ? PK_TRUE
+            : PK_FALSE;
+
+  if (cJSON_IsObject (script))
+    {
+      const PKChar *id = pkJsonString (script, "id");
+      const PKChar *code = pkJsonString (script, "code");
+      const PKChar *created = pkJsonString (script, "created");
+      if (!id || !code)
+        {
+          return pkFail (client, PK_EDATA, 0, "Malformed look");
+        }
+      pkStrFmt (shader->id, sizeof (shader->id), "%s", id);
+      pkStrFmt (shader->created, sizeof (shader->created), "%s",
+                created ? created : "");
+      shader->version = pkJsonInt (script, "version", 0);
+      shader->code = pkStrDup (code, pkStrLen (code));
+      if (!shader->code)
+        {
+          return pkFailMem (client);
+        }
+    }
+
+  PKSize count = (PKSize)cJSON_GetArraySize (errors);
+  shader->errors
+      = pkMemZallocArray (count ? count : 1, sizeof (PKShaderError));
+  if (!shader->errors)
+    {
+      return pkFailMem (client);
+    }
+  const cJSON *item = NULL;
+  cJSON_ArrayForEach (item, errors)
+  {
+    PKShaderError *error = &shader->errors[shader->errorCount++];
+    const PKChar *code = pkJsonString (item, "code");
+    const PKChar *message = pkJsonString (item, "message");
+    pkStrFmt (error->code, sizeof (error->code), "%s", code ? code : "");
+    pkStrFmt (error->message, sizeof (error->message), "%s",
+              message ? message : "");
+    error->line = pkJsonInt (item, "line", -1);
+    error->photos = pkJsonInt (item, "photos", 0);
+  }
+
+  return PK_OK;
+}
+
+PKStatus
+pkEventShader (PKClient *client, const PKChar *event, PKShader *shader)
+{
+  *shader = (PKShader){ 0 };
+
+  PKChar path[PATH_MAX_API];
+  PKStatus status
+      = event ? pkPath (client, path, sizeof (path), "/event/%s/shader", event)
+              : pkFail (client, PK_EARG, 0, "No event");
+  cJSON *json = NULL;
+  if (status == PK_OK)
+    {
+      status = pkCall (client, "GET", path, NULL, 200, &json);
+    }
+  if (status == PK_OK)
+    {
+      status = pkParseShader (client, json, shader);
+    }
+  cJSON_Delete (json);
+  if (status != PK_OK)
+    {
+      pkShaderFree (shader);
+    }
+
+  return status;
+}
+
+PKStatus
+pkEventShaderSet (PKClient *client, const PKChar *event, const PKChar *code,
+                  PKInt enabled, PKShader *shader)
+{
+  PKShader dummy;
+  shader = shader ? shader : &dummy;
+  *shader = (PKShader){ 0 };
+
+  PKChar path[PATH_MAX_API];
+  PKStatus status
+      = event && (code || enabled >= 0)
+            ? pkPath (client, path, sizeof (path), "/event/%s/shader", event)
+            : pkFail (client, PK_EARG, 0, "No event, or nothing to change");
+  if (status != PK_OK)
+    {
+      return status;
+    }
+
+  cJSON *body = cJSON_CreateObject ();
+  PKBool ok = body != NULL;
+  if (ok && code)
+    {
+      ok = cJSON_AddStringToObject (body, "code", code) != NULL;
+    }
+  if (ok && enabled >= 0)
+    {
+      ok = cJSON_AddBoolToObject (body, "enabled", enabled ? 1 : 0) != NULL;
+    }
+  if (!ok)
+    {
+      cJSON_Delete (body);
+      return pkFailMem (client);
+    }
+
+  cJSON *json = NULL;
+  status = pkCall (client, "PUT", path, body, 200, &json);
+  cJSON_Delete (body);
+  if (status == PK_OK)
+    {
+      status = pkParseShader (client, json, shader);
+    }
+  cJSON_Delete (json);
+  if (status != PK_OK || shader == &dummy)
+    {
+      pkShaderFree (shader);
+    }
+
+  return status;
+}
+
+PKVoid
+pkShaderFree (PKShader *shader)
+{
+  pkMemFree (shader->code);
+  pkMemFree (shader->errors);
+  *shader = (PKShader){ 0 };
+}
+
 PKStatus
 pkEventLink (PKClient *client, const PKChar *event, PKChar *link, PKSize size)
 {

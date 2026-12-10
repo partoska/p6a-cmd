@@ -34,6 +34,7 @@ add_executable(p6a
     src/approve.h src/approve.c src/qr.h src/qr.c src/card.h src/card.c
     src/link.h src/link.c src/sync.h src/sync.c src/download.h src/download.c
     src/join.h src/join.c src/trusted.h src/trusted.c
+    src/shader.h src/shader.c
     src/diag.h src/diag.c
     src/main.c)
 target_include_directories(p6a PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")

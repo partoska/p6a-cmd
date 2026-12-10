@@ -43,6 +43,7 @@
 #define PKC_ARGPUB(flags) ((PKInt)(((flags) & PKC_FPUBMASK) >> 8) - 1)
 #define PKC_ARGFAV(flags) ((PKInt)(((flags) & PKC_FFAVMASK) >> 10) - 1)
 #define PKC_ARGMOD(flags) ((PKInt)(((flags) & PKC_FMODMASK) >> 12) - 1)
+#define PKC_ARGON(flags) ((PKInt)(((flags) & PKC_FONMASK) >> 19) - 1)
 
 /* Times -a/--add and -r/--remove of trusted may each be given. */
 #define PKC_ARG_LIST_MAX 32
@@ -70,6 +71,7 @@ typedef enum
   PKC_CCARD,
   PKC_CJOIN,
   PKC_CTRUSTED,
+  PKC_CSHADER,
   PKC_CDIAG,
   PKC_CHELP,
   PKC_CVERSION,
@@ -103,7 +105,10 @@ typedef enum
   PKC_FREVOKE = 0x00008000,
   PKC_FCLEAR = 0x00010000,
   PKC_FACCOUNT = 0x00020000,
-  PKC_FDRYRUN = 0x00040000
+  PKC_FDRYRUN = 0x00040000,
+  PKC_FONFALSE = 0x00080000,
+  PKC_FONTRUE = 0x00100000,
+  PKC_FONMASK = 0x00180000
 } PKCArgFlag;
 
 typedef enum
@@ -204,6 +209,11 @@ typedef struct PKCArgs
       const PKChar *remove[PKC_ARG_LIST_MAX];
       PKSize removes;
     } trusted;
+    struct
+    {
+      const PKChar *event;
+      const PKChar *file;
+    } shader;
   } c;
 } PKCArg;
 

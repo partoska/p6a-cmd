@@ -1033,6 +1033,71 @@ pkcArgParseTrusted (PKCArg *args, PKInt argc, PKChar **argv)
 }
 
 static PKInt
+pkcArgParseShader (PKCArg *args, PKInt argc, PKChar **argv)
+{
+  static const PKCOpt opts[]
+      = { { "dir", 'D', PK_TRUE },    { "event", 'e', PK_TRUE },
+          { "file", 'f', PK_TRUE },   { "on", 'o', PK_FALSE },
+          { "off", 'O', PK_FALSE },   { "one", '1', PK_FALSE },
+          { "format", 'F', PK_TRUE }, { NULL, 0, PK_FALSE } };
+  const PKChar *value;
+  PKInt c;
+  while ((c = pkcOptNext (argc, argv, opts, &value)) != -1)
+    {
+      switch (c)
+        {
+        case 'D':
+          PKC_DSLOW ("Arg: --dir=%s", value);
+          args->dir = value;
+          break;
+
+        case 'e':
+          PKC_DSLOW ("Arg: --event=%s", value);
+          args->c.shader.event = value;
+          break;
+
+        case 'f':
+          PKC_DSLOW ("Arg: --file=%s", value);
+          args->c.shader.file = value;
+          break;
+
+        case 'o':
+          PKC_DSLOW ("Arg: --on");
+          args->flags = (args->flags & ~(PKDword)PKC_FONMASK) | PKC_FONTRUE;
+          break;
+
+        case 'O':
+          PKC_DSLOW ("Arg: --off");
+          args->flags = (args->flags & ~(PKDword)PKC_FONMASK) | PKC_FONFALSE;
+          break;
+
+        case '1':
+          PKC_DSLOW ("Arg: -1");
+          args->flags = (args->flags & ~(PKDword)PKC_FFMTMASK) | PKC_FFMTONE;
+          break;
+
+        case 'F':
+          PKC_DSLOW ("Arg: --format=%s", value);
+          if (pkcArgParseFmt (args, value) != PK_OK)
+            {
+              return PK_EARG;
+            }
+          break;
+
+        default:
+          return PK_EARG;
+        }
+    }
+
+  if (args->c.shader.event == NULL || pkcOptIndex () != argc)
+    {
+      return PK_EARG;
+    }
+
+  return PK_OK;
+}
+
+static PKInt
 pkcArgParseDiag (PKCArg *args, PKInt argc, PKChar **argv)
 {
   static const PKCOpt opts[]
@@ -1196,6 +1261,11 @@ pkcArgParse (PKCArg *args, PKInt argc, PKChar **argv)
     {
       args->cmd = PKC_CTRUSTED;
       return pkcArgParseTrusted (args, argc - 1, &argv[1]);
+    }
+  else if (pkcStrEq (cmd, "shader"))
+    {
+      args->cmd = PKC_CSHADER;
+      return pkcArgParseShader (args, argc - 1, &argv[1]);
     }
   else if (pkcStrEq (cmd, "diag"))
     {

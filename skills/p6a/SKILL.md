@@ -1,10 +1,10 @@
 ---
 name: p6a
-description: Construct p6a CLI commands and workflows for Partoska.com photo-sharing — install and login, list/create/update events, join events from an invite code or link, manage trusted guests of private events, upload and moderate media, review photos on the user's behalf (approve pending uploads against their rules, pick favorites, privacy-check before going public, find a moment), help hosts during a live event (coverage checks, guest nudges, live moderation), download photos in full quality, bulk sync, QR codes and share cards, diagnostic reports for Partoska support, shell scripts and cron jobs, and design event assets including collages and recap stories.
+description: Construct p6a CLI commands and workflows for Partoska.com photo-sharing — install and login, list/create/update events, join events from an invite code or link, manage trusted guests of private events, give an event's photos a look (instant-film frame, date stamp, film or dashcam look, via a Partoska Shader script), upload and moderate media, review photos on the user's behalf (approve pending uploads against their rules, pick favorites, privacy-check before going public, find a moment), help hosts during a live event (coverage checks, guest nudges, live moderation), download photos in full quality, bulk sync, QR codes and share cards, diagnostic reports for Partoska support, shell scripts and cron jobs, and design event assets including collages and recap stories.
 license: MIT
 metadata:
   author: Partoska Laboratory
-  version: "2.8.0"
+  version: "2.9.0"
 ---
 
 # p6a CLI Skill
@@ -18,6 +18,7 @@ metadata:
 - `/p6a make a QR stand for event B-Day` — design an asset using event data
 - `/p6a make a collage from the best photos of the BBQ` — download full-quality originals and design around them
 - `/p6a download the favorite photos from Anna's wedding` — get the files into a local directory
+- `/p6a give the wedding photos an instant-film look with our names` — write the look and turn it on safely
 - `/p6a moderate the pending photos at the company party — nothing with drinks or logos` — review and approve uploads for you
 - `/p6a favorite the 10 best photos from the BBQ` — review the photos and mark your picks
 - `/p6a make the wedding public — check the photos first` — privacy-check before anyone with the link can see them
@@ -53,6 +54,7 @@ Load the matching reference **before** starting any of these tasks:
 | Looking at photos yourself and acting on them — moderating pending uploads, picking favorite photos or events, a privacy check before making an event public, finding a specific moment | `references/review.md` |
 | Helping a host during a live event — how photo collection is going, gaps in coverage, nudging guests to upload, live moderation on a schedule | `references/hosting.md` |
 | Designing an asset — QR stand, poster, ticket, invitation, HTML page, slide, collage, photo recap, recap story — or recommending a built-in share card | `references/design.md` |
+| Giving an event's photos a look — an instant-film frame, a date stamp, a film, lomo or dashcam look — or writing, fixing or turning on its Partoska Shader script | `references/shader.md` |
 
 When the user asks to make an event public, offer the privacy check from `references/review.md` before running `p6a update -p`.
 
@@ -140,6 +142,18 @@ p6a trusted -e <event-id> -F json                          # ["@example.com","an
 Guests whose email or exact domain (never subdomains) is on the list become contributors as soon as they join, without waiting for approval. Adding entries also approves at once the pending requests the list matches, so confirm with the user before adding a broad domain. Removing an entry does not revoke access already granted, and removing one that is not on the list is ignored. At most 200 entries. `-a` and `-r` change only the entries given, so a co-organizer's concurrent changes are kept; prefer them over `-c`, which empties the whole list.
 
 p6a cannot approve one guest's access request directly, but the list can: when a guest is waiting, adding their email (`-a anna@firm.cz`) approves them at once. Taking the entry out again afterwards keeps their access, so do that only if the user wants the list to stay as it was. The list is only consulted for private events; in a public event every guest already has access.
+
+### Photo Look (admin only)
+
+```bash
+p6a shader -e <event-id>                  # Show the look and how far rendering got
+p6a shader -e <event-id> -1 > look.ts     # Save the current script to a file
+p6a shader -e <event-id> -f look.ts       # Save a new script (checked first)
+p6a shader -e <event-id> -f look.ts --on  # Save it and turn the look on
+p6a shader -e <event-id> --off            # Show the plain photos again at once
+```
+
+The look is a Partoska Shader script — TypeScript against the `@partoska/p6a-shader` v1 API, not GLSL — that Partoska renders every JPEG photo of the event with. While it is on, guests see a photo only once the current script has rendered it (about 2 seconds a photo), so saving a new script over a look that is on hides the photos until they are rendered again: ask the user first. Read `references/shader.md` before writing a script or changing a look.
 
 ### Edit & Approve Media
 

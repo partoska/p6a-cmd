@@ -40,7 +40,7 @@
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
 #define PK_VERSION_MAJOR 2
-#define PK_VERSION_MINOR 4
+#define PK_VERSION_MINOR 5
 #define PK_VERSION_PATCH 0
 #define PK_VERSION_STRING                                                     \
   PK_XSTR (PK_VERSION_MAJOR)                                                  \
@@ -179,6 +179,32 @@ extern "C"
     PKChar **items; /**< count strings, UTF-8. */
     PKSize count;   /**< Number of strings. */
   } PKStringList;
+
+  /** One kind of failure of an event's shader script. */
+  typedef struct PKShaderError
+  {
+    PKChar code[32];     /**< e.g. "SCRIPT_ERROR", "TIMEOUT". */
+    PKChar message[512]; /**< What went wrong, UTF-8. */
+    PKInt line;          /**< Line in the script, or -1 when unknown. */
+    PKInt photos;        /**< Photos that failed this way. */
+  } PKShaderError;
+
+  /** An event's photo look: its shader script and how far rendering
+   *  got; release with pkShaderFree(). */
+  typedef struct PKShader
+  {
+    PKBool enabled;        /**< The look is on. */
+    PKChar id[64];         /**< UUID of the script, or "" without one. */
+    PKInt version;         /**< Script API version, 0 without a script. */
+    PKChar created[32];    /**< When the script was saved, or "". */
+    PKChar *code;          /**< The script, UTF-8, or NULL without one. */
+    PKInt photos;          /**< JPEG photos of the event. */
+    PKInt shaded;          /**< Of them, rendered by the script. */
+    PKInt failed;          /**< Of them, failed with the script. */
+    PKBool stopped;        /**< Rendering gave up on the script. */
+    PKShaderError *errors; /**< errorCount kinds of failure. */
+    PKSize errorCount;     /**< Number of errors. */
+  } PKShader;
 
   /** What pkDiagProbe() found out about the way to Partoska. */
   typedef struct PKProbe
@@ -483,6 +509,48 @@ extern "C"
    * @param list List to empty.
    */
   PKVoid pkStringListFree (PKStringList *list);
+
+  /**
+   * Gets the photo look of an event: its shader script (TypeScript against
+   * the @partoska/p6a-shader API), whether it is on, and how far rendering
+   * got. Needs admin access.
+   *
+   * @param client Logged-in client.
+   * @param event  UUID of the event.
+   * @param shader Receives the look; release with pkShaderFree(). Empty on
+   *               failure, with nothing to release.
+   * @return PK_OK on success, or a PK_E* status.
+   */
+  PKStatus pkEventShader (PKClient *client, const PKChar *event,
+                          PKShader *shader);
+
+  /**
+   * Changes the photo look of an event: saves a new script, turns the look
+   * on or off, or both. The server checks a script before it saves it.
+   * While the look is on, guests see a photo only once the current script
+   * has rendered it, so a new script hides the photos from guests until
+   * they are rendered again. Needs admin access.
+   *
+   * @param client  Logged-in client.
+   * @param event   UUID of the event.
+   * @param code    New script, or NULL to keep the saved one.
+   * @param enabled 1 turns the look on, 0 off, -1 leaves it.
+   * @param shader  Receives the look after the change, or NULL; release with
+   *                pkShaderFree(). Empty on failure.
+   * @return PK_OK on success, PK_EHTTP 422 when the script was refused (the
+   *         error message names the line) or the look was turned on without
+   *         a script, or another PK_E* status.
+   */
+  PKStatus pkEventShaderSet (PKClient *client, const PKChar *event,
+                             const PKChar *code, PKInt enabled,
+                             PKShader *shader);
+
+  /**
+   * Releases what a look holds. Accepts an empty one.
+   *
+   * @param shader Look to empty.
+   */
+  PKVoid pkShaderFree (PKShader *shader);
 
   /**
    * Gets the primary invite link of an event.
