@@ -84,6 +84,7 @@ CLI_SRCS = $(SRCDIR)/cli/src/arg.c \
            $(SRCDIR)/cli/src/link.c \
            $(SRCDIR)/cli/src/sync.c \
            $(SRCDIR)/cli/src/download.c \
+           $(SRCDIR)/cli/src/shader.c \
            $(SRCDIR)/cli/src/diag.c \
            $(SRCDIR)/cli/src/main.c
 
