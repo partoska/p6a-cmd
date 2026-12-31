@@ -6,6 +6,8 @@
 #define bkAdd pkBkAdd
 #define bkAppend pkBkAppend
 #define bkCheckEntry pkBkCheckEntry
+#define bkCheckRepeat pkBkCheckRepeat
+#define bkCheckSection pkBkCheckSection
 #define bkCountSections pkBkCountSections
 #define bkDestroy pkBkDestroy
 #define bkEmit pkBkEmit
@@ -23,6 +25,7 @@
 #define bkFileRead pkBkFileRead
 #define bkFileWrite pkBkFileWrite
 #define bkFind pkBkFind
+#define bkFindBlank pkBkFindBlank
 #define bkFindEntry pkBkFindEntry
 #define bkFindEntryNth pkBkFindEntryNth
 #define bkFindNth pkBkFindNth
@@ -47,6 +50,8 @@
 #define bkParseLines pkBkParseLines
 #define bkParseOwned pkBkParseOwned
 #define bkParseRead pkBkParseRead
+#define bkPost pkBkPost
+#define bkPre pkBkPre
 #define bkRead pkBkRead
 #define bkReadAll pkBkReadAll
 #define bkReadFile pkBkReadFile
@@ -86,7 +91,6 @@
 #define bkTrim pkBkTrim
 #define bkValidDelimiter pkBkValidDelimiter
 #define bkValidKey pkBkValidKey
-#define bkValidSection pkBkValidSection
 #define bkValueAt pkBkValueAt
 #define bkWrite pkBkWrite
 #define bkWriteFile pkBkWriteFile
