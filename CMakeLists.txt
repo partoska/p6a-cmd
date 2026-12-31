@@ -1,5 +1,5 @@
 # Command Line Interface for Partoska.com media sharing service.
-# Copyright (C) 2026 Fabrika Charvat s.r.o. All rights reserved.
+# Copyright (C) 2026 Fabrika Charvat s.r.o.
 # Developed by Partoska Laboratory team, <https://lab.partoska.com>
 #
 # MIT License
@@ -26,7 +26,7 @@
 #
 
 cmake_minimum_required(VERSION 3.20)
-project(p6a VERSION 2.5.0 LANGUAGES C)
+project(p6a VERSION 2.6.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -43,12 +43,6 @@ option(WITH_VERBOSE_DEBUG "Extra verbose mode in Debug build" OFF)
 option(WITH_TESTS "Build and register unit tests" OFF)
 
 include(GNUInstallDirs)
-
-# Bikini 2.x, the INI library, linked statically from its release archive or
-# package; point CMAKE_PREFIX_PATH at an unpacked archive outside the default
-# search paths.
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
-find_package(Bikini 2.0 REQUIRED)
 
 # Compiler configuration shared by the tool and the unit tests. The options
 # are limited to C, so that the resource compiler of Windows builds does not
@@ -81,7 +75,8 @@ if(WIN32)
   enable_language(RC)
 endif()
 
-# The library and the command line tool.
+# Our own libraries, the library and the command line tool.
+add_subdirectory(deps/bikini)
 add_subdirectory(src/lib)
 add_subdirectory(src/cli)
 
@@ -142,13 +137,13 @@ elseif(UNIX)
   set(CPACK_RESOURCE_FILE_WELCOME "${CMAKE_CURRENT_SOURCE_DIR}/assets/installer/WELCOME.linux.txt")
   set(CPACK_RESOURCE_FILE_README "${CMAKE_CURRENT_SOURCE_DIR}/assets/installer/README.linux.txt")
   set(CPACK_GENERATOR "DEB;RPM;TGZ")
+  # The name of libcurl differs between releases, so CPACK_DEBIAN_PACKAGE_SHLIBDEPS
+  # would tie the package to one; cpack/CPackOptions.cmake adds glibc.
   set(CPACK_DEBIAN_PACKAGE_DEPENDS "libcurl4t64 | libcurl4")
+  set(CPACK_P6A_BINARY "${CMAKE_BINARY_DIR}/src/cli/p6a")
+  set(CPACK_PROJECT_CONFIG_FILE "${CMAKE_CURRENT_SOURCE_DIR}/cpack/CPackOptions.cmake")
   set(CPACK_DEBIAN_PACKAGE_SECTION "net")
   set(CPACK_RPM_PACKAGE_REQUIRES "libcurl")
-  # Programs linking libpartoska (static) also link Bikini; the tool alone
-  # does not need it.
-  set(CPACK_DEBIAN_PACKAGE_SUGGESTS "bikini")
-  set(CPACK_RPM_PACKAGE_SUGGESTS "bikini")
   set(CPACK_RPM_PACKAGE_LICENSE "MIT")
   set(CPACK_RPM_PACKAGE_GROUP "Applications/Internet")
 

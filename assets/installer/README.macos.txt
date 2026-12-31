@@ -16,6 +16,7 @@ USAGE
   p6a update         Update an existing event
   p6a join           Join an event with an invite code or link
   p6a trusted        Show or change trusted guests
+  p6a shader         Show or change the photo look
   p6a qr             Download QR code for an event
   p6a card           Download share card for an event
   p6a link           Get invite link for an event

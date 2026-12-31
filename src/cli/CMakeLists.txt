@@ -1,5 +1,5 @@
 # Command Line Interface for Partoska.com media sharing service.
-# Copyright (C) 2026 Fabrika Charvat s.r.o. All rights reserved.
+# Copyright (C) 2026 Fabrika Charvat s.r.o.
 # Developed by Partoska Laboratory team, <https://lab.partoska.com>
 #
 # MIT License
@@ -38,7 +38,8 @@ add_executable(p6a
     src/diag.h src/diag.c
     src/main.c)
 target_include_directories(p6a PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
-target_link_libraries(p6a PRIVATE partoska Bikini::Bikini)
+# The tool has its own Bikini: a shared libpartoska keeps its copy to itself.
+target_link_libraries(p6a PRIVATE partoska_bikini partoska)
 
 if(WIN32)
     # Linked statically, so that the .exe is self-contained (no DLL

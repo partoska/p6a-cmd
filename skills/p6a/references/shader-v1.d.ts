@@ -81,7 +81,9 @@ export type ShaderCompositeOperation =
 
 /**
  * The drawing context: the standard CanvasRenderingContext2D, limited to what
- * is listed here. Anything else fails the run with REJECTED.
+ * is listed here. A method that is not listed does not exist (calling one is
+ * a SCRIPT_ERROR); a listed one given a value it does not allow, such as an
+ * unknown font, fails the run with REJECTED.
  */
 export interface ShaderContext {
   /** The output canvas; also a drawImage() source (what is drawn so far). */
@@ -100,7 +102,8 @@ export interface ShaderContext {
     radii?: number | number[],
   ): void;
 
-  // Paths
+  // Paths. One path holds up to 1,000 segments (arc, arcTo, curves and
+  // roundRect count 2, ellipse 3); beginPath() starts a new one.
   beginPath(): void;
   closePath(): void;
   moveTo(x: number, y: number): void;
@@ -143,7 +146,14 @@ export interface ShaderContext {
   translate(x: number, y: number): void;
   rotate(angle: number): void;
   scale(x: number, y: number): void;
-  transform(a: number, b: number, c: number, d: number, e: number, f: number): void;
+  transform(
+    a: number,
+    b: number,
+    c: number,
+    d: number,
+    e: number,
+    f: number,
+  ): void;
   setTransform(
     a: number,
     b: number,
@@ -185,7 +195,12 @@ export interface ShaderContext {
   ): void;
 
   // Gradients
-  createLinearGradient(x0: number, y0: number, x1: number, y1: number): ShaderGradient;
+  createLinearGradient(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+  ): ShaderGradient;
   createRadialGradient(
     x0: number,
     y0: number,
@@ -219,7 +234,8 @@ export interface ShaderContext {
   globalCompositeOperation: ShaderCompositeOperation;
   /**
    * "[style] [weight] <size>px <family>[, <family>...]", e.g. "bold 48px Inter".
-   * Only the families the app provides, plus sans-serif, serif and monospace.
+   * Families: only those in the input's fontNames. Size: more than 0 and at
+   * most 1000px by default, fractions included.
    */
   font: string;
   textAlign: "left" | "right" | "center" | "start" | "end";
@@ -230,15 +246,17 @@ export interface ShaderContext {
     | "alphabetic"
     | "ideographic"
     | "bottom";
-  /** 0..100 */
+  /** 0..100. Not together with a filter in one drawing call. */
   shadowBlur: number;
   shadowColor: string;
   shadowOffsetX: number;
   shadowOffsetY: number;
   /**
-   * "none" or space-separated blur(Npx) (N ≤ 50), grayscale(), sepia(),
-   * invert(), opacity(), saturate(), brightness(), contrast(),
-   * hue-rotate(Ndeg). Applies to the drawing calls that follow.
+   * "none" or up to 5 space-separated functions: blur(Npx) (N ≤ 50, one
+   * blur at most), grayscale(), sepia(), invert(), opacity(), saturate(),
+   * brightness(), contrast(), hue-rotate(Ndeg). Applies to the drawing calls
+   * that follow. A drawing call cannot use a shadow and a filter together:
+   * while it is not "none", keep shadowBlur and the shadow offsets at 0.
    */
   filter: string;
   imageSmoothingEnabled: boolean;
@@ -306,7 +324,7 @@ export interface ShaderMeta {
     readonly description: string | null;
   } | null;
   /**
-   * Metadata the app adds beyond the photo's own, e.g. { event, place }.
+   * Metadata the app adds beyond the photo's own, e.g. { event, link }.
    * {} when there is none.
    */
   readonly extra: { readonly [key: string]: unknown };
@@ -322,15 +340,26 @@ export interface ShaderInput {
   sticker(name: string): ShaderImage;
   /** The names sticker() accepts. */
   readonly stickerNames: readonly string[];
+  /**
+   * The font families ctx.font accepts: the app's, then sans-serif, serif
+   * and monospace.
+   */
+  readonly fontNames: readonly string[];
 }
 
 export interface ShaderDefinition {
   /**
    * Optional: the output canvas size, e.g. to add a frame around the photo.
-   * Called before edit(). Default: the size of the photo.
+   * Called before edit(). Default: the size of the photo. When it is over
+   * the output limits (longest side 8192, 64 MP), the photo is shrunk (to
+   * at least a quarter of its size) and size() is called again with it.
+   * Synchronous, like edit().
    */
   size?(input: ShaderInput): ShaderSize;
-  /** Draws the output. The canvas starts transparent. */
+  /**
+   * Draws the output. The canvas starts transparent. Synchronous: an async
+   * or generator edit() fails, since it would return before drawing.
+   */
   edit(ctx: ShaderContext, input: ShaderInput): void;
 }
 

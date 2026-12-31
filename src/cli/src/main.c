@@ -1,6 +1,6 @@
 /*
  * Command Line Interface for Partoska.com media sharing service.
- * Copyright (C) 2026 Fabrika Charvat s.r.o. All rights reserved.
+ * Copyright (C) 2026 Fabrika Charvat s.r.o.
  * Developed by Partoska Laboratory team, <https://lab.partoska.com>
  *
  * MIT License
@@ -74,14 +74,15 @@ static PKClient *pkcClient = NULL;
 static PKVoid
 pkcPrintLogo (void)
 {
+  PKC_INFO ("");
   PKC_INFO ("   ___           __           __");
   PKC_INFO ("  / _ \\___ _____/ /____  ___ / /_____ _");
   PKC_INFO (" / ___/ _ `/ __/ __/ _ \\(_-</  '_/ _ `/");
   PKC_INFO ("/_/   \\_,_/_/  \\__/\\___/___/_/\\_\\\\_,_/");
   PKC_INFO ("");
-  PKC_INFO ("Partoska Command-Line Interface (p6a) v" PK_VERSION_STRING);
-  PKC_INFO ("(C) 2026 Fabrika Charvat s.r.o., <https://www.partoska.com/p6a>");
-  PKC_INFO ("");
+  PKC_INFO ("Partoska Command-Line Interface (p6a) v" PK_VERSION_STRING
+            ", <https://www.partoska.com/p6a>");
+  PKC_INFO ("Copyright (C) 2026 Fabrika Charvat s.r.o.");
   PKC_INFO ("Licensed under the MIT License.");
   PKC_INFO ("");
 }
@@ -256,11 +257,6 @@ pkcOpen (const PKChar *dir)
 static PKStatus
 pkcDoLogin (PKClient *client, const PKChar *import, PKCArgFmt fmt)
 {
-  if (fmt == PKC_FMTPLAIN)
-    {
-      pkcPrintLogo ();
-    }
-
   if (import)
     {
       PKC_DEBUG ("Importing: %s", import);
@@ -415,7 +411,7 @@ pkcDoCommand (PKClient *client, const PKCArg *args)
 static PKInt
 pkcDoVersion (void)
 {
-  PKC_INFO ("p6a v" PK_VERSION_STRING);
+  PKC_INFO ("p6a " PK_VERSION_STRING);
   return PK_OK;
 }
 

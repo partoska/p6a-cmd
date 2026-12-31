@@ -1,5 +1,5 @@
 # Command Line Interface for Partoska.com media sharing service.
-# Copyright (C) 2026 Fabrika Charvat s.r.o. All rights reserved.
+# Copyright (C) 2026 Fabrika Charvat s.r.o.
 # Developed by Partoska Laboratory team, <https://lab.partoska.com>
 #
 # MIT License
@@ -66,10 +66,8 @@ jobs:
         uses: actions/checkout@v7
       - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install -y cmake libcurl4-openssl-dev rpm
-      - name: Fetch Bikini
-        run: .github/scripts/fetch-bikini.sh linux_amd64 deps/bikini
       - name: Configure CMake
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DWITH_SANITIZERS=OFF -DWITH_VERBOSE_DEBUG=OFF -DWITH_TESTS=OFF -DCMAKE_VERBOSE_MAKEFILE=ON -DCMAKE_PREFIX_PATH="$PWD/deps/bikini"
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DWITH_SANITIZERS=OFF -DWITH_VERBOSE_DEBUG=OFF -DWITH_TESTS=OFF -DCMAKE_VERBOSE_MAKEFILE=ON
       - name: Build
         run: cmake --build build --parallel 1
       - name: Package
@@ -79,11 +77,13 @@ jobs:
         with:
           name: p6a_linux_amd64
           path: build/src/cli/p6a
+          retention-days: 7
       - name: Upload packages
         uses: actions/upload-artifact@v7
         with:
           name: packages_linux_amd64
           path: dist/
+          retention-days: 7
   build-linux-arm64:
     needs: [check-version]
     runs-on: ubuntu-24.04-arm
@@ -92,10 +92,8 @@ jobs:
         uses: actions/checkout@v7
       - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install -y cmake libcurl4-openssl-dev rpm
-      - name: Fetch Bikini
-        run: .github/scripts/fetch-bikini.sh linux_arm64 deps/bikini
       - name: Configure CMake
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DWITH_SANITIZERS=OFF -DWITH_VERBOSE_DEBUG=OFF -DWITH_TESTS=OFF -DCMAKE_VERBOSE_MAKEFILE=ON -DCMAKE_PREFIX_PATH="$PWD/deps/bikini"
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DWITH_SANITIZERS=OFF -DWITH_VERBOSE_DEBUG=OFF -DWITH_TESTS=OFF -DCMAKE_VERBOSE_MAKEFILE=ON
       - name: Build
         run: cmake --build build --parallel 1
       - name: Package
@@ -105,11 +103,13 @@ jobs:
         with:
           name: p6a_linux_arm64
           path: build/src/cli/p6a
+          retention-days: 7
       - name: Upload packages
         uses: actions/upload-artifact@v7
         with:
           name: packages_linux_arm64
           path: dist/
+          retention-days: 7
   build-linux-armhf:
     needs: [check-version]
     runs-on: ubuntu-24.04-arm
@@ -120,8 +120,6 @@ jobs:
         uses: docker/setup-qemu-action@v4
         with:
           platforms: arm
-      - name: Fetch Bikini
-        run: .github/scripts/fetch-bikini.sh linux_armhf deps/bikini
       - name: Build in Raspberry Pi OS (ARMv6)
         run: |
           docker run --rm --platform linux/arm/v6 \
@@ -131,7 +129,7 @@ jobs:
               apt-get update -qq
               DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
                 build-essential cmake libcurl4-openssl-dev
-              cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DWITH_SANITIZERS=OFF -DWITH_VERBOSE_DEBUG=OFF -DWITH_TESTS=OFF -DCMAKE_VERBOSE_MAKEFILE=ON -DCMAKE_PREFIX_PATH=/src/deps/bikini
+              cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DWITH_SANITIZERS=OFF -DWITH_VERBOSE_DEBUG=OFF -DWITH_TESTS=OFF -DCMAKE_VERBOSE_MAKEFILE=ON
               cmake --build build --parallel "$(nproc)"
               cpack --config build/CPackConfig.cmake -G "DEB;TGZ"
               chown -R '"$(id -u):$(id -g)"' build dist
@@ -152,21 +150,21 @@ jobs:
         with:
           name: p6a_linux_armhf
           path: build/src/cli/p6a
+          retention-days: 7
       - name: Upload packages
         uses: actions/upload-artifact@v7
         with:
           name: packages_linux_armhf
           path: dist/
+          retention-days: 7
   build-macos:
     needs: [check-version]
     runs-on: macos-26
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Fetch Bikini
-        run: .github/scripts/fetch-bikini.sh darwin_universal deps/bikini
       - name: Configure CMake
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DWITH_SANITIZERS=OFF -DWITH_VERBOSE_DEBUG=OFF -DWITH_TESTS=OFF -DCMAKE_VERBOSE_MAKEFILE=ON -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DCMAKE_PREFIX_PATH="$PWD/deps/bikini"
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DWITH_SANITIZERS=OFF -DWITH_VERBOSE_DEBUG=OFF -DWITH_TESTS=OFF -DCMAKE_VERBOSE_MAKEFILE=ON -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
       - name: Build
         run: cmake --build build --parallel 1
       - name: Package
@@ -176,11 +174,13 @@ jobs:
         with:
           name: p6a_darwin_universal
           path: build/src/cli/p6a
+          retention-days: 7
       - name: Upload packages
         uses: actions/upload-artifact@v7
         with:
           name: packages_darwin_universal
           path: dist/
+          retention-days: 7
   build-windows-amd64:
     needs: [check-version]
     runs-on: windows-2025
@@ -200,13 +200,9 @@ jobs:
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-nsis
             mingw-w64-ucrt-x86_64-pkgconf
-            unzip
-      - name: Fetch Bikini
-        shell: msys2 {0}
-        run: .github/scripts/fetch-bikini.sh windows_amd64 deps/bikini
       - name: Configure CMake
         shell: msys2 {0}
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DWITH_SANITIZERS=OFF -DWITH_VERBOSE_DEBUG=OFF -DWITH_TESTS=OFF -DCMAKE_VERBOSE_MAKEFILE=ON -DCURL_USE_STATIC_LIBS=ON -DCMAKE_PREFIX_PATH="$(cygpath -m "$PWD/deps/bikini")"
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DWITH_SANITIZERS=OFF -DWITH_VERBOSE_DEBUG=OFF -DWITH_TESTS=OFF -DCMAKE_VERBOSE_MAKEFILE=ON -DCURL_USE_STATIC_LIBS=ON
       - name: Build
         shell: msys2 {0}
         run: cmake --build build --parallel 1
@@ -220,11 +216,13 @@ jobs:
         with:
           name: p6a_windows_amd64
           path: build/src/cli/p6a.exe
+          retention-days: 7
       - name: Upload packages
         uses: actions/upload-artifact@v7
         with:
           name: packages_windows_amd64
           path: dist/
+          retention-days: 7
   build-windows-arm64:
     needs: [check-version]
     runs-on: windows-11-arm
@@ -243,13 +241,9 @@ jobs:
             mingw-w64-clang-aarch64-curl
             mingw-w64-clang-aarch64-ninja
             mingw-w64-clang-aarch64-pkgconf
-            unzip
-      - name: Fetch Bikini
-        shell: msys2 {0}
-        run: .github/scripts/fetch-bikini.sh windows_arm64 deps/bikini
       - name: Configure CMake
         shell: msys2 {0}
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DWITH_SANITIZERS=OFF -DWITH_VERBOSE_DEBUG=OFF -DWITH_TESTS=OFF -DCMAKE_VERBOSE_MAKEFILE=ON -DCURL_USE_STATIC_LIBS=ON -DCMAKE_PREFIX_PATH="$(cygpath -m "$PWD/deps/bikini")"
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DWITH_SANITIZERS=OFF -DWITH_VERBOSE_DEBUG=OFF -DWITH_TESTS=OFF -DCMAKE_VERBOSE_MAKEFILE=ON -DCURL_USE_STATIC_LIBS=ON
       - name: Build
         shell: msys2 {0}
         run: cmake --build build --parallel 1
@@ -261,11 +255,13 @@ jobs:
         with:
           name: p6a_windows_arm64
           path: build/src/cli/p6a.exe
+          retention-days: 7
       - name: Upload packages
         uses: actions/upload-artifact@v7
         with:
           name: packages_windows_arm64
           path: dist/
+          retention-days: 7
   package-skill:
     needs: [check-version]
     runs-on: ubuntu-24.04
@@ -293,6 +289,7 @@ jobs:
         with:
           name: skill_p6a
           path: dist/p6a_${{ env.VERSION }}_skill.zip
+          retention-days: 7
   release:
     needs:
       [

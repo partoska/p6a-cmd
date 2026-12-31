@@ -1,5 +1,5 @@
 # Partoska Library - Client library for Partoska.com media sharing service.
-# Copyright (C) 2026 Fabrika Charvat s.r.o. All rights reserved.
+# Copyright (C) 2026 Fabrika Charvat s.r.o.
 # Developed by Partoska Laboratory team, <https://lab.partoska.com>
 #
 # MIT License
@@ -61,9 +61,9 @@ target_include_directories(partoska
         "${CMAKE_CURRENT_SOURCE_DIR}/inc"
     PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
-        "${PROJECT_SOURCE_DIR}/src/3rdparty/cJSON"
-        "${PROJECT_SOURCE_DIR}/src/3rdparty/curl/include")
-target_link_libraries(partoska PRIVATE Bikini::Bikini)
+        "${PROJECT_SOURCE_DIR}/src/3rdparty/cJSON")
+# The objects of Bikini go into the library, so its users need nothing extra.
+target_link_libraries(partoska PRIVATE partoska_bikini)
 set_target_properties(partoska PROPERTIES
     VERSION ${PROJECT_VERSION}
     SOVERSION ${PROJECT_VERSION_MAJOR}
@@ -91,13 +91,15 @@ endif()
 # shared one only to static links. macOS has no libcurl.pc; its libcurl is a
 # system library, named directly.
 if(APPLE)
-    set(PL_PC_DEPENDS "bikini")
+    set(PL_PC_DEPENDS "")
     set(PL_PC_LIBS " -lcurl")
 else()
-    set(PL_PC_DEPENDS "libcurl bikini")
+    set(PL_PC_DEPENDS "libcurl")
     set(PL_PC_LIBS "")
 endif()
-if(BUILD_SHARED_LIBS)
+if(NOT PL_PC_DEPENDS)
+    set(PL_PC_REQUIRES "")
+elseif(BUILD_SHARED_LIBS)
     set(PL_PC_REQUIRES "Requires.private: ${PL_PC_DEPENDS}")
 else()
     set(PL_PC_REQUIRES "Requires: ${PL_PC_DEPENDS}")

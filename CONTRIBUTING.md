@@ -9,12 +9,11 @@ Thank you for your interest in contributing! Here's everything you need to get s
 - C99-capable compiler (GCC or Clang)
 - CMake 3.20+
 - libcurl with development headers
-- [Bikini](https://github.com/partoska/bikini) 2.x, the INI library: install its
-  release package (`.deb`, `.rpm` or `.pkg`), or unpack the pinned
-  release archive with `.github/scripts/fetch-bikini.sh <platform> deps/bikini`
-  and point the build at it (`cmake -DCMAKE_PREFIX_PATH=$PWD/deps/bikini`,
-  `make BIKINI_PREFIX=$PWD/deps/bikini`)
 - Git
+
+`deps/` holds copies of our own libraries. Never edit them: change the library
+in its repository, then copy the release with
+`deps/vendor.sh update bikini <version>`. CI runs `deps/vendor.sh check`.
 
 ### Building
 

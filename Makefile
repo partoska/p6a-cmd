@@ -1,5 +1,5 @@
 # Command Line Interface for Partoska.com media sharing service.
-# Copyright (C) 2026 Fabrika Charvat s.r.o. All rights reserved.
+# Copyright (C) 2026 Fabrika Charvat s.r.o.
 # Developed by Partoska Laboratory team, <https://lab.partoska.com>
 #
 # MIT License
@@ -28,7 +28,7 @@
 # Project configuration.
 PROJECT = p6a
 LIBRARY = partoska
-VERSION = 2.5.0
+VERSION = 2.6.0
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 LIBDIR ?= $(PREFIX)/lib
@@ -90,14 +90,14 @@ CLI_SRCS = $(SRCDIR)/cli/src/arg.c \
 
 LIB_OBJS = $(LIB_SRCS:$(SRCDIR)/%.c=$(OBJDIR)/%.o)
 CLI_OBJS = $(CLI_SRCS:$(SRCDIR)/%.c=$(OBJDIR)/%.o)
-DEPS = $(LIB_OBJS:.o=.d) $(CLI_OBJS:.o=.d)
+DEPS = $(LIB_OBJS:.o=.d) $(CLI_OBJS:.o=.d) $(BIKINI_OBJS:.o=.d)
 
 # Include directories: the library sees its public and internal headers,
 # the command line tool only the public ones.
 LIB_INCLUDES = -I$(SRCDIR)/lib/inc \
                -I$(SRCDIR)/lib/src \
                -I$(SRCDIR)/3rdparty/cJSON \
-               -I$(SRCDIR)/3rdparty/curl/include
+               $(CURL_CFLAGS)
 CLI_INCLUDES = -I$(SRCDIR)/lib/inc \
                -I$(SRCDIR)/cli/src
 
@@ -142,22 +142,18 @@ ifeq ($(SANITIZERS),1)
     LDFLAGS += $(SANITIZER_FLAGS)
 endif
 
-# Bikini 2.x (https://github.com/partoska/bikini), the INI library, installed
-# from its release packages: pkg-config, else the compiler's default paths or
-# BIKINI_PREFIX (e.g. an unpacked release archive). Its headers go in with -I,
-# not -isystem: Apple's clang searches /usr/local/include before every
-# -isystem directory.
-ifeq ($(shell pkg-config --exists bikini 2>/dev/null && echo yes),yes)
-    BIKINI_CFLAGS := $(shell pkg-config --cflags bikini)
-    BIKINI_LIBS := $(shell pkg-config --libs bikini)
-else
-    BIKINI_CFLAGS := $(if $(BIKINI_PREFIX),-I$(BIKINI_PREFIX)/include)
-    BIKINI_LIBS := $(if $(BIKINI_PREFIX),-L$(BIKINI_PREFIX)/lib) -lbikini
-endif
+# Bikini (https://github.com/partoska/bikini), our INI library, compiled into
+# the library and the tool; see deps/bikini/CMakeLists.txt. rename.h gives its
+# functions private names.
+BIKINI_CFLAGS = -Ideps/bikini/inc -include deps/bikini/rename.h
+BIKINI_OBJS = $(OBJDIR)/deps/bikini-bikini.o $(OBJDIR)/deps/bikini-plat.o
 
 # Complete CFLAGS; DEPFLAGS rebuild objects when a header changes.
 CFLAGS = $(CFLAGS_COMMON) $(CFLAGS_BUILD) $(BIKINI_CFLAGS)
 DEPFLAGS = -MMD -MP
+
+# The headers of the libcurl that is linked below.
+CURL_CFLAGS := $(shell pkg-config --cflags libcurl 2>/dev/null)
 
 # On Windows (MSYS2/MinGW), link statically so the .exe is self-contained.
 ifeq ($(OS),Windows_NT)
@@ -174,13 +170,13 @@ LIBTARGET = $(BUILDDIR)/lib$(LIBRARY).a
 LIB_HDRS = $(SRCDIR)/lib/inc/pktypes.h $(SRCDIR)/lib/inc/partoska.h
 PCTARGET = $(BUILDDIR)/$(LIBRARY).pc
 
-# pkg-config: the static library brings libcurl and Bikini to every link;
+# pkg-config: the static library brings libcurl to every link;
 # macOS has no libcurl.pc, its libcurl is named directly.
 ifeq ($(shell uname -s 2>/dev/null),Darwin)
-    PC_DEPENDS = bikini
+    PC_DEPENDS =
     PC_LIBS = -lcurl
 else
-    PC_DEPENDS = libcurl bikini
+    PC_DEPENDS = libcurl
     PC_LIBS =
 endif
 TARGET = $(BINDIR_BUILD)/$(PROJECT)
@@ -207,15 +203,15 @@ TEST_BINS = $(TESTBINDIR)/test_base64 \
 all: $(TARGET)
 
 # Build target.
-$(TARGET): $(CLI_OBJS) $(LIBTARGET) | $(BINDIR_BUILD)
+$(TARGET): $(CLI_OBJS) $(BIKINI_OBJS) $(LIBTARGET) | $(BINDIR_BUILD)
 	@echo "Linking $(PROJECT)..."
-	$(CC) $(CLI_OBJS) $(LIBTARGET) -o $@ $(BIKINI_LIBS) $(LDFLAGS)
+	$(CC) $(CLI_OBJS) $(BIKINI_OBJS) $(LIBTARGET) -o $@ $(LDFLAGS)
 	@echo "Build complete: $@"
 
 # Library archive.
-$(LIBTARGET): $(LIB_OBJS)
+$(LIBTARGET): $(LIB_OBJS) $(BIKINI_OBJS)
 	@echo "Archiving lib$(LIBRARY)..."
-	$(AR) $(ARFLAGS) $@ $(LIB_OBJS)
+	$(AR) $(ARFLAGS) $@ $(LIB_OBJS) $(BIKINI_OBJS)
 
 # Compile source files.
 $(OBJDIR)/lib/%.o: $(SRCDIR)/lib/%.c
@@ -227,6 +223,12 @@ $(OBJDIR)/3rdparty/%.o: $(SRCDIR)/3rdparty/%.c
 	@mkdir -p $(dir $@)
 	@echo "Compiling $<..."
 	$(CC) $(CFLAGS) $(LIB_INCLUDES) $(DEPFLAGS) -c $< -o $@
+
+# Named after the library: an archive should not hold two plat.o.
+$(OBJDIR)/deps/bikini-%.o: deps/bikini/src/%.c
+	@mkdir -p $(dir $@)
+	@echo "Compiling $<..."
+	$(CC) $(CFLAGS) -fno-strict-aliasing $(DEPFLAGS) -c $< -o $@
 
 $(OBJDIR)/cli/%.o: $(SRCDIR)/cli/%.c
 	@mkdir -p $(dir $@)
@@ -247,20 +249,20 @@ $(TESTBINDIR)/test_throttle: $(TESTDIR)/test_throttle.c $(SRCDIR)/lib/src/thrott
                              $(SRCDIR)/lib/src/plat.c | $(TESTBINDIR)
 	$(CC) $(LIB_TEST_CFLAGS) $^ -o $@
 
-$(TESTBINDIR)/test_config: $(TESTDIR)/test_config.c $(LIB_CORE) | $(TESTBINDIR)
-	$(CC) $(LIB_TEST_CFLAGS) $^ -o $@ $(BIKINI_LIBS)
+$(TESTBINDIR)/test_config: $(TESTDIR)/test_config.c $(LIB_CORE) $(BIKINI_OBJS) | $(TESTBINDIR)
+	$(CC) $(LIB_TEST_CFLAGS) $^ -o $@
 
 $(TESTBINDIR)/test_session: $(TESTDIR)/test_session.c $(SRCDIR)/lib/src/session.c \
-                            $(LIB_CORE) | $(TESTBINDIR)
-	$(CC) $(LIB_TEST_CFLAGS) $^ -o $@ $(BIKINI_LIBS)
+                            $(LIB_CORE) $(BIKINI_OBJS) | $(TESTBINDIR)
+	$(CC) $(LIB_TEST_CFLAGS) $^ -o $@
 
 $(TESTBINDIR)/test_arg: $(TESTDIR)/test_arg.c $(SRCDIR)/cli/src/arg.c \
                         $(SRCDIR)/cli/src/plat.c $(SRCDIR)/cli/src/log.c | $(TESTBINDIR)
 	$(CC) $(CLI_TEST_CFLAGS) $^ -o $@
 
 $(TESTBINDIR)/test_ini: $(TESTDIR)/test_ini.c $(SRCDIR)/cli/src/ini.c $(SRCDIR)/cli/src/plat.c \
-                        $(SRCDIR)/cli/src/log.c | $(TESTBINDIR)
-	$(CC) $(CLI_TEST_CFLAGS) $^ -o $@ $(BIKINI_LIBS)
+                        $(SRCDIR)/cli/src/log.c $(BIKINI_OBJS) | $(TESTBINDIR)
+	$(CC) $(CLI_TEST_CFLAGS) $^ -o $@
 
 # Clean build artifacts.
 clean:
@@ -274,7 +276,7 @@ $(PCTARGET): $(SRCDIR)/lib/partoska.pc.in | $(BINDIR_BUILD)
 	    -e 's|$${prefix}/@CMAKE_INSTALL_LIBDIR@|$(LIBDIR)|' \
 	    -e 's|$${prefix}/@CMAKE_INSTALL_INCLUDEDIR@|$(INCLUDEDIR)|' \
 	    -e 's|@PROJECT_VERSION@|$(VERSION)|' \
-	    -e 's|@PL_PC_REQUIRES@|Requires: $(PC_DEPENDS)|' \
+	    -e 's|@PL_PC_REQUIRES@|$(if $(PC_DEPENDS),Requires: $(PC_DEPENDS))|' \
 	    -e 's|@PL_PC_LIBS@|$(if $(PC_LIBS), $(PC_LIBS))|' \
 	    $< > $@
 
@@ -337,7 +339,6 @@ help:
 	@echo "  SANITIZERS=0|1              Enable sanitizers (default: 0)."
 	@echo "  VERBOSE_DEBUG=0|1           Enable verbose debug logging (default: 0)."
 	@echo "  PREFIX=/path                Installation prefix (default: /usr/local)."
-	@echo "  BIKINI_PREFIX=/path         Bikini install without pkg-config (e.g. /usr/local)."
 	@echo "  CC=compiler                 C compiler (default: cc)."
 	@echo ""
 	@echo "Examples:"

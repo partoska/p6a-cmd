@@ -6,7 +6,7 @@
 
 Manage and sync your event photos from [Partoska](https://www.partoska.com) — right from your terminal.
 
-[![Version](https://img.shields.io/badge/version-2.5.0-blue.svg)](https://github.com/partoska/p6a-cmd/releases/tag/v2.5.0) [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE.txt) [![Build](https://github.com/partoska/p6a-cmd/actions/workflows/build.yml/badge.svg)](https://github.com/partoska/p6a-cmd/actions/workflows/build.yml)
+[![Version](https://img.shields.io/badge/version-2.6.0-blue.svg)](https://github.com/partoska/p6a-cmd/releases/tag/v2.6.0) [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE.txt) [![Build](https://github.com/partoska/p6a-cmd/actions/workflows/build.yml/badge.svg)](https://github.com/partoska/p6a-cmd/actions/workflows/build.yml)
 [![npm](https://img.shields.io/npm/v/@partoska/p6a.svg)](https://www.npmjs.com/package/@partoska/p6a)
 
 ## What is this?
@@ -27,27 +27,32 @@ It is built on `libpartoska`, a small C library for the Partoska API that you ca
 - [Agent skill](#agent-skill) included for use with AI assistants.
 - [C library](#library) (`libpartoska`) for your own programs.
 
-## Quick Start
+## Installation
 
-### 1. Install
-
-**Via Homebrew** (macOS/Linux):
+### Homebrew (macOS, Linux amd64/arm64)
 
 ```bash
 brew install partoska/tap/p6a
 ```
 
-**Via npm**:
+### APT (Debian 13+, Ubuntu 24.04+, amd64/arm64/armhf)
 
 ```bash
-npm install -g @partoska/p6a
+curl -fsSL https://partoska.github.io/apt/setup.sh | sudo sh
+sudo apt install p6a
 ```
 
-**Via Scoop** (Windows):
+### Scoop (Windows)
 
 ```powershell
 scoop bucket add partoska https://github.com/partoska/scoop-bucket
-scoop install p6a
+scoop install partoska/p6a
+```
+
+### npm (macOS, Linux amd64/arm64, Windows)
+
+```bash
+npm install -g @partoska/p6a
 ```
 
 Or run without installing:
@@ -57,21 +62,29 @@ npx @partoska/p6a login
 npx @partoska/p6a sync -t ~/my-photos
 ```
 
-**From source** (requires CMake 3.20+, GCC or Clang, libcurl, and [Bikini](https://github.com/partoska/bikini) 2.x):
+### Packages and binaries
+
+Every [GitHub release](https://github.com/partoska/p6a-cmd/releases) ships a macOS `.pkg` installer, Linux `.deb` (amd64, arm64, armhf) and `.rpm` (amd64, arm64) packages, Windows `_setup.exe` (amd64, arm64) and `.msi` (amd64) installers, `.tar.gz` and `.zip` archives, bare binaries, and a `SHA256SUMS` file. For example, on Raspberry Pi OS (32-bit):
 
 ```bash
-# Clone the repository.
-git clone https://github.com/partoska/p6a-cmd.git
-cd p6a-cmd
-
-# Build and install the tool.
-./build.sh
-sudo ./install.sh
-
-# The binary will be at: build/src/cli/p6a
+sudo apt install ./p6a_<version>_linux_armhf.deb
 ```
 
-### 2. Login
+### Build from source
+
+Prerequisites: CMake 3.20+, GCC or Clang, and libcurl with its headers.
+
+```bash
+git clone https://github.com/partoska/p6a-cmd && cd p6a-cmd
+./build.sh
+sudo ./install.sh
+```
+
+See [Building from Source](#building-from-source) for the build options.
+
+## Quick Start
+
+### 1. Login
 
 ```bash
 p6a login
@@ -79,7 +92,7 @@ p6a login
 
 You'll see a link and a short code. Open the link in a browser on this or any other device, check that it shows the same code, and allow access.
 
-### 3. Sync Your Photos
+### 2. Sync Your Photos
 
 ```bash
 p6a sync -t ~/my-photos
@@ -869,9 +882,8 @@ p6a --version
 ### First-time Setup
 
 ```bash
-# 1. Build and install the tool.
-./build.sh
-./install.sh
+# 1. Install the tool (other ways are under Installation).
+brew install partoska/tap/p6a
 
 # 2. Login to Partoska.
 p6a login
@@ -966,8 +978,7 @@ Next to it, `diag.ini` holds what `p6a diag` reports besides its checks: a rando
 - **Build dependencies:**
   - CMake 3.20 or later
   - C compiler (GCC or Clang)
-  - libcurl
-  - [Bikini](https://github.com/partoska/bikini) 2.x, the INI library (linked statically)
+  - libcurl with its headers
 - **Runtime dependencies:**
   - libcurl (no deps on Windows)
 
@@ -1114,7 +1125,7 @@ Every package of `p6a` (and `make install` or `cmake --install`) installs the st
 cc app.c $(pkg-config --cflags --libs partoska) -o app
 ```
 
-The library depends on libcurl and [Bikini](https://github.com/partoska/bikini) 2.x, which `partoska.pc` names, so pkg-config has to find them too: install Bikini from its release packages (the `.deb` and `.rpm` of `p6a` suggest `bikini`) and the libcurl development files. With a static libcurl, as on Windows, add `--static`.
+The library depends on libcurl, which `partoska.pc` names, so install the libcurl development files too. Our INI library [Bikini](https://github.com/partoska/bikini) is compiled in under private names, so your program may use a Bikini of its own. With a static libcurl, as on Windows, add `--static`.
 
 Without installing, add this repository to a CMake project and link the `partoska` target:
 
@@ -1136,8 +1147,6 @@ target_link_libraries(app PRIVATE partoska)
 ```
 
 The binary will be created at `build/src/cli/p6a` and the library at `build/src/lib/libpartoska.a`. Installing puts the binary, the library, its headers and `partoska.pc` under the prefix (typically `/usr/local/bin/p6a`, `/usr/local/lib`, `/usr/local/include`). The library is static; `-DBUILD_SHARED_LIBS=ON` builds a shared one instead (`libpartoska.so.2` / `libpartoska.2.dylib`), which the installed `p6a` finds through its RPATH.
-
-Bikini 2.x is found through pkg-config or the default paths. To use an unpacked release archive instead, fetch the pinned one with `.github/scripts/fetch-bikini.sh <platform> deps/bikini` and pass `-DCMAKE_PREFIX_PATH=$PWD/deps/bikini` to CMake, or `BIKINI_PREFIX=$PWD/deps/bikini` to `make`.
 
 ### Installation Options
 
@@ -1204,19 +1213,19 @@ Without CMake, `make` builds the same library and tool (`make test` runs the tes
 
 ## Contributing
 
-Contributions, bug reports, and feature requests are welcome!
-
-[CONTRIBUTING.md](CONTRIBUTING.md) covers everything you need: build setup, code style, running tests, and how to submit a pull request. If you've found a bug or have an idea, feel free to open an issue. Even a detailed bug report is a valuable contribution.
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). To report a security issue, follow [SECURITY.md](SECURITY.md).
 
 ## License
 
-MIT License. See [LICENSE](LICENSE.txt) file for details.
+This project is licensed under the [MIT License](LICENSE.txt). Third-party notices are listed in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
+
+## Contact
+
+Project website: <https://www.partoska.com/p6a>. You can contact the author(s) via email at ask &lt;at&gt; partoska.com.
+
+The Partoska API is documented in its [OpenAPI description](https://api.partoska.com/rest/v1/swagger.yml).
+
+## Copyright
 
 Copyright (C) 2026 Fabrika Charvat s.r.o.
-Developed by [Partoska Laboratory](https://lab.partoska.com) team.
-
-## Links
-
-- **Partoska Website:** [https://www.partoska.com](https://www.partoska.com)
-- **Project Website:** [https://www.partoska.com/p6a](https://www.partoska.com/p6a)
-- **API Documentation:** [https://api.partoska.com/rest/v1/swagger.yml](https://api.partoska.com/rest/v1/swagger.yml)
+Developed by Partoska Laboratory team, &lt;<https://lab.partoska.com>&gt;

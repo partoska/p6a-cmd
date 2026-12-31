@@ -17,7 +17,8 @@ import { defineShader } from "@partoska/p6a-shader/v1";
 
 export default defineShader({
   // Optional. The output canvas size, e.g. to add a frame around the photo.
-  // Called before edit(). Default: the size of the photo.
+  // Called before edit(). Default: the size of the photo. Over the output
+  // limits, the photo is shrunk and size() called again (see Limits).
   size({ image }) {
     const border = Math.round(image.width * 0.06);
     return { width: image.width + 2 * border, height: image.height + 2 * border };
@@ -25,7 +26,7 @@ export default defineShader({
 
   // Required. Draws the output. The canvas starts transparent: draw the
   // photo first in most cases.
-  edit(ctx, { image, meta, sticker, stickerNames }) {
+  edit(ctx, { image, meta, sticker, stickerNames, fontNames }) {
     ctx.drawImage(image, 0, 0);
   },
 });
@@ -51,10 +52,11 @@ export default defineShader({
 
 | Field | What it is |
 |---|---|
-| `image` | The photo, `{ width, height }`, a `drawImage` source. Already upright (EXIF orientation applied) and possibly downscaled. |
+| `image` | The photo, `{ width, height }`, a `drawImage` source. Already upright (EXIF orientation applied) and possibly downscaled, also to fit what `size()` asks for into the output limits. |
 | `meta` | The photo's metadata, frozen. See below. |
 | `sticker(name)` | A sticker the app provides, `{ width, height }`, a `drawImage` source. Throws for an unknown name. |
 | `stickerNames` | The names `sticker()` accepts. |
+| `fontNames` | The font families `ctx.font` accepts: the app's, then `sans-serif`, `serif` and `monospace`. |
 
 ## Globals
 
@@ -87,7 +89,7 @@ meta = {
               direction: 271.5, directionRef: "true", timeUtc: "2026-06-14T17:42:10Z",
               text: "50.08676° N, 14.42667° E" },  // null unless the app allows location
   author:   { artist: "…", copyright: "…", description: "…" },
-  extra:    { event: "…", date: "…", place: "…" },  // whatever the app adds; {} when nothing
+  extra:    { event: "…", date: "…", link: "…" },  // whatever the app adds; {} when nothing
 }
 ```
 
@@ -128,18 +130,37 @@ or build the text from `meta.taken.year`, `.month`, `.day` and so on.
 `shadowBlur` (≤ 100), `shadowColor`, `shadowOffsetX/Y`,
 `imageSmoothingEnabled`, `imageSmoothingQuality` and `filter`.
 
-`filter` takes space-separated `blur(Npx)` (N ≤ 50), `grayscale()`, `sepia()`,
-`invert()`, `opacity()`, `saturate()`, `brightness()`, `contrast()`,
-`hue-rotate(Ndeg)`, or `none`. It applies to the drawing calls that follow:
-`ctx.filter = "grayscale(100%)"; ctx.drawImage(image, 0, 0)` is the fastest
-grayscale.
+`filter` takes up to 5 space-separated functions: `blur(Npx)` (N ≤ 50, one
+blur at most), `grayscale()`, `sepia()`, `invert()`, `opacity()`,
+`saturate()`, `brightness()`, `contrast()`, `hue-rotate(Ndeg)`; or `none`. It
+applies to the drawing calls that follow: `ctx.filter = "grayscale(100%)";
+ctx.drawImage(image, 0, 0)` is the fastest grayscale.
+
+One drawing call cannot use a shadow and a filter together: while `filter`
+is not `none`, keep `shadowBlur`, `shadowOffsetX` and `shadowOffsetY` at 0
+(set them in `save()` … `restore()` for the shadowed calls).
 
 ## Fonts
 
 `font` is `[style] [weight] <size>px <family>[, <family>...]`, e.g.
-`"bold 48px Inter"` or `"italic 32px Caveat"`. Every family must be one the
-app provides, or `sans-serif`, `serif` or `monospace`. Which families exist
-is up to the app (Partoska lists them with the presets).
+`"bold 48px Inter"` or `"italic 32px Caveat"`.
+
+- **Families:** every family must be in `fontNames`: one the app provides,
+  or `sans-serif`, `serif` or `monospace`. Which families exist is up to the
+  app (Partoska lists them with the presets). Fall back when a family may be
+  missing:
+
+  ```ts
+  const family = fontNames.includes("Caveat") ? "Caveat" : "serif";
+  ctx.font = `italic ${s * 0.06}px ${family}`;
+  ```
+
+- **Size:** any number of pixels above 0, fractions included, so there is no
+  need to round. At most 1000px by default (see Limits): bigger glyphs are
+  much more expensive to draw.
+
+An unknown family or a size out of range fails the run with `REJECTED`, and
+the message says which.
 
 ## Not supported
 
@@ -147,17 +168,43 @@ is up to the app (Partoska lists them with the presets).
 `putImageData`, `OffscreenCanvas`, `Image`/`new Image()`, async code, timers,
 imports other than `defineShader`, and loading anything by URL.
 
+None of these exist in the sandbox: using one throws like any undefined
+name, and the run fails with `SCRIPT_ERROR` ("Path2D is not defined",
+"ctx.createPattern is not a function"). `edit` and `size` must be
+synchronous: an `async` or generator one fails with `INVALID_SCRIPT`
+(inline or named, as in `edit: draw`), and one that returns a Promise or an
+iterator when it runs with `SCRIPT_ERROR`.
+
 ## Limits (defaults; the app may change them)
 
 | Limit | Default |
 |---|---|
-| Wall time for the whole run | 15 s |
-| Memory | 512 MB (one full `getImageData` of a 12 MP photo is ~48 MB) |
+| Wall time for the whole run (soft, see below) | 15 s |
+| Memory (the script's heap; approximate) | 512 MB (one full `getImageData` of a 12 MP photo is ~48 MB) |
 | Drawing operations | 20,000 |
+| Segments in one path (`arc`, `arcTo`, curves and `roundRect` count 2, `ellipse` 3; `beginPath()` starts a new path) | 1,000 |
 | `getImageData` + `putImageData` calls | 50 |
 | Text per call | 500 characters |
+| `font` size | 1000 px |
 | Output canvas | longest side ≤ 8192, ≤ 64 MP |
 | Script size | 64 KB |
+
+**A `size()` over the output limits is fitted, not rejected**, when that
+takes shrinking the photo to no less than a quarter of its size. Say a
+48 MP photo (8064 × 6048) in a frame: `size()` asks for 8790 × 7742, so the
+photo `size()` and `edit()` get is shrunk by the same factor (0.932), to
+7515 × 5636, and `size()` is called again for it. Size the output from
+`image`, as a frame around it, and this works by itself; `size()` may be
+called more than once, so keep it free of side effects. A size that does not
+fit even then fails with `REJECTED`.
+
+Caps like `shadowBlur` ≤ 100 and the `font` size do not grow with the photo,
+so clamp values you size from it: `Math.min(100, s * 0.02)`.
+
+The time limit is soft. It is checked between drawing calls, and one call
+cannot be stopped once it has started, so a run can end after the limit by
+as much as its slowest call: up to about 3.5 s on a 64 MP canvas (much less
+on usual photo sizes). It then fails with `TIMEOUT`.
 
 ## Errors
 
@@ -174,6 +221,11 @@ imports other than `defineShader`, and loading anything by URL.
 
 - Size everything relative to the photo: `Math.min(image.width, image.height) * 0.04`,
   never `20`. The same script runs on small previews and on full-size photos.
+  Clamp what has a cap (`shadowBlur`, `lineWidth`, `font` size), and test
+  on a large photo (48 MP) as well as a small one.
+- Pixel buffers you add cost memory too: a `Float32Array` per pixel of a
+  48 MP photo is ~190 MB. Use the smallest type that holds the value
+  (`Uint8Array`, `Uint16Array`).
 - For pixel effects, call `getImageData` **once** for the whole image, change
   `data` in place, then call `putImageData` once. An extra full-size copy can
   exceed the memory limit on big photos.

@@ -4,7 +4,7 @@ description: Construct p6a CLI commands and workflows for Partoska.com photo-sha
 license: MIT
 metadata:
   author: Partoska Laboratory
-  version: "2.9.0"
+  version: "2.10.0"
 ---
 
 # p6a CLI Skill
