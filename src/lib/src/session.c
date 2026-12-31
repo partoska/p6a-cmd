@@ -83,10 +83,11 @@ pkWorkdir (PKClient *client, const PKChar *dir, PKChar *out, PKSize size)
     }
 
   // Then the P6A_HOME environment variable, which has to exist too.
-  const PKChar *env = pkEnvGet ("P6A_HOME");
+  PKChar *env = pkEnvGet ("P6A_HOME");
   if (env)
     {
       PKStatus status = pkPathCopy (client, out, size, env, "");
+      pkMemFree (env);
       return status != PK_OK ? status
                              : pkExistingDir (client, out, "P6A_HOME");
     }
@@ -102,6 +103,7 @@ pkWorkdir (PKClient *client, const PKChar *dir, PKChar *out, PKSize size)
   if (env)
     {
       PKStatus status = pkPathCopy (client, out, size, env, P6A_DIR);
+      pkMemFree (env);
       if (status != PK_OK)
         {
           return status;

@@ -13,7 +13,7 @@ Thank you for your interest in contributing! Here's everything you need to get s
 
 `deps/` holds copies of our own libraries. Never edit them: change the library
 in its repository, then copy the release with
-`deps/vendor.sh update bikini <version>`. CI runs `deps/vendor.sh check`.
+`deps/vendor.sh update <name> <version>`. CI runs `deps/vendor.sh check`.
 
 ### Building
 

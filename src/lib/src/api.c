@@ -112,34 +112,75 @@ pkQuery (PKClient *client, PKChar *path, PKSize size, const PKChar *name,
   return PK_OK;
 }
 
-/*
- * Calls a JSON endpoint of the API: sends body (when not NULL), requires
- * the expected status and parses the answer into *json (when not NULL).
- */
+/* Starts the JSON object of a request; pkCall() ends and releases it. */
 static PKStatus
-pkCall (PKClient *client, const PKChar *method, const PKChar *path,
-        const cJSON *body, PKLong expected, cJSON **json)
+pkBody (PKClient *client, JNWriter **body)
 {
-  PKChar *text = NULL;
-  if (body && !(text = cJSON_PrintUnformatted (body)))
+  *body = jnWriterInit (NULL, NULL, 0);
+  if (jnWriteObject (*body) != JN_OK)
     {
+      jnWriterDestroy (*body);
+      *body = NULL;
       return pkFailMem (client);
     }
 
+  return PK_OK;
+}
+
+/* Adds a string member, unless it is NULL. */
+static PKVoid
+pkBodyText (JNWriter *body, const PKChar *name, const PKChar *value)
+{
+  if (value)
+    {
+      jnWriteName (body, name);
+      jnWriteString (body, value);
+    }
+}
+
+/* Adds a boolean member, unless it is negative. */
+static PKVoid
+pkBodyBool (JNWriter *body, const PKChar *name, PKInt value)
+{
+  if (value >= 0)
+    {
+      jnWriteName (body, name);
+      jnWriteBool (body, value != 0);
+    }
+}
+
+/*
+ * Calls a JSON endpoint of the API: sends the object started with pkBody()
+ * (when not NULL) and releases it, requires the expected status and parses
+ * the answer into *json (when not NULL).
+ */
+static PKStatus
+pkCall (PKClient *client, const PKChar *method, const PKChar *path,
+        JNWriter *body, PKLong expected, JNJson **json)
+{
   PKRequest request = { 0 };
   request.method = method;
   request.url = path;
   request.api = PK_TRUE;
-  if (text)
+  if (body)
     {
+      jnWriteEnd (body);
+      JNStatus written = jnWriterFinish (body);
+      if (written != JN_OK)
+        {
+          jnWriterDestroy (body);
+          return written == JN_EMEM
+                     ? pkFailMem (client)
+                     : pkFail (client, PK_EARG, 0, "Text is not valid UTF-8");
+        }
+
       request.type = "application/json";
-      request.body = text;
-      request.length = pkStrLen (text);
+      request.body = jnWriterText (body, &request.length);
     }
 
   PKResponse response;
   PKStatus status = pkRequest (client, &request, &response);
-  cJSON_free (text);
+  jnWriterDestroy (body);
   if (status == PK_OK)
     {
       status = pkExpect (client, &response, expected);
@@ -190,12 +231,22 @@ pkFetch (PKClient *client, const PKChar *path, const PKChar *file)
   return status;
 }
 
-/* Copies a string member of a JSON object, or fails. */
-static PKStatus
-pkJsonCopy (PKClient *client, const cJSON *json, const PKChar *name,
-            PKChar *out, PKSize size)
+/* Copies a string member of a JSON object, empty when there is none. */
+static PKBool
+pkJsonText (const JNValue *json, const PKChar *name, PKChar *out, PKSize size)
 {
   const PKChar *value = pkJsonString (json, name);
+  pkStrFmt (out, size, "%s", value ? value : "");
+
+  return value != NULL;
+}
+
+/* Copies a string member of a response, or fails and leaves out alone. */
+static PKStatus
+pkJsonCopy (PKClient *client, const JNJson *json, const PKChar *name,
+            PKChar *out, PKSize size)
+{
+  const PKChar *value = pkJsonString (jnRoot (json), name);
   if (!value || !size)
     {
       return pkFail (client, PK_EDATA, 0, "Response without '%s'", name);
@@ -207,210 +258,79 @@ pkJsonCopy (PKClient *client, const cJSON *json, const PKChar *name,
 }
 
 static PKBool
-pkParseEvent (cJSON *json, PKEvent *event)
+pkParseEvent (const JNValue *json, PKEvent *event)
 {
-  cJSON *id = cJSON_GetObjectItemCaseSensitive (json, "id");
-  if (!cJSON_IsString (id) || (id->valuestring == NULL))
-    {
-      return PK_FALSE;
-    }
-  pkStrFmt (event->id, sizeof (event->id), "%s", id->valuestring);
-
-  cJSON *name = cJSON_GetObjectItemCaseSensitive (json, "name");
-  if (!cJSON_IsString (name) || (name->valuestring == NULL))
-    {
-      return PK_FALSE;
-    }
-  pkStrFmt (event->name, sizeof (event->name), "%s", name->valuestring);
-
-  cJSON *created = cJSON_GetObjectItemCaseSensitive (json, "created");
-  if (created && cJSON_IsString (created) && (created->valuestring != NULL))
-    {
-      pkStrFmt (event->created, sizeof (event->created), "%s",
-                created->valuestring);
-    }
-  else
-    {
-      event->created[0] = '\0';
-    }
-
-  cJSON *expires = cJSON_GetObjectItemCaseSensitive (json, "expires");
-  if (expires && cJSON_IsString (expires) && (expires->valuestring != NULL))
-    {
-      pkStrFmt (event->expires, sizeof (event->expires), "%s",
-                expires->valuestring);
-    }
-  else
-    {
-      event->expires[0] = '\0';
-    }
-
-  cJSON *from = cJSON_GetObjectItemCaseSensitive (json, "from");
-  if (!cJSON_IsString (from) || (from->valuestring == NULL))
-    {
-      return PK_FALSE;
-    }
-  pkStrFmt (event->from, sizeof (event->from), "%s", from->valuestring);
-
-  cJSON *to = cJSON_GetObjectItemCaseSensitive (json, "to");
-  if (!cJSON_IsString (to) || (to->valuestring == NULL))
-    {
-      return PK_FALSE;
-    }
-  pkStrFmt (event->to, sizeof (event->to), "%s", to->valuestring);
-
-  cJSON *owner = cJSON_GetObjectItemCaseSensitive (json, "owner");
-  if (!cJSON_IsBool (owner))
-    {
-      return PK_FALSE;
-    }
-  event->owner = cJSON_IsTrue (owner) ? 1 : 0;
+  pkJsonText (json, "created", event->created, sizeof (event->created));
+  pkJsonText (json, "expires", event->expires, sizeof (event->expires));
 
   // Newer servers only; contributor access is unknown on older ones.
-  cJSON *contributor
-      = cJSON_GetObjectItemCaseSensitive (json, "isContributor");
-  event->contributor = cJSON_IsTrue (contributor) ? 1 : 0;
+  event->contributor = PK_FALSE;
+  pkJsonBool (json, "isContributor", &event->contributor);
 
-  cJSON *guests = cJSON_GetObjectItemCaseSensitive (json, "guests");
-  if (!cJSON_IsNumber (guests))
-    {
-      return PK_FALSE;
-    }
-  event->guests = guests->valueint;
-
-  cJSON *media = cJSON_GetObjectItemCaseSensitive (json, "media");
-  if (!cJSON_IsNumber (media))
-    {
-      return PK_FALSE;
-    }
-  event->media = media->valueint;
-
-  cJSON *favorite = cJSON_GetObjectItemCaseSensitive (json, "favorite");
-  if (!cJSON_IsBool (favorite))
-    {
-      return PK_FALSE;
-    }
-  event->favorite = cJSON_IsTrue (favorite) ? 1 : 0;
-
-  cJSON *pub = cJSON_GetObjectItemCaseSensitive (json, "public");
-  if (!cJSON_IsBool (pub))
-    {
-      return PK_FALSE;
-    }
-  event->pub = cJSON_IsTrue (pub) ? 1 : 0;
-
-  cJSON *moderated = cJSON_GetObjectItemCaseSensitive (json, "moderated");
-  if (!cJSON_IsBool (moderated))
-    {
-      return PK_FALSE;
-    }
-  event->moderated = cJSON_IsTrue (moderated) ? 1 : 0;
-
-  return PK_TRUE;
+  return pkJsonText (json, "id", event->id, sizeof (event->id))
+         && pkJsonText (json, "name", event->name, sizeof (event->name))
+         && pkJsonText (json, "from", event->from, sizeof (event->from))
+         && pkJsonText (json, "to", event->to, sizeof (event->to))
+         && pkJsonBool (json, "owner", &event->owner)
+         && pkJsonInt (json, "guests", &event->guests)
+         && pkJsonInt (json, "media", &event->media)
+         && pkJsonBool (json, "favorite", &event->favorite)
+         && pkJsonBool (json, "public", &event->pub)
+         && pkJsonBool (json, "moderated", &event->moderated);
 }
 
 static PKBool
-pkParseMedia (cJSON *json, PKMedia *media)
+pkParseMedia (const JNValue *json, PKMedia *media)
 {
-  cJSON *id = cJSON_GetObjectItemCaseSensitive (json, "id");
-  if (!cJSON_IsString (id) || (id->valuestring == NULL))
-    {
-      return PK_FALSE;
-    }
-  pkStrFmt (media->id, sizeof (media->id), "%s", id->valuestring);
+  pkJsonText (json, "taken", media->taken, sizeof (media->taken));
 
-  cJSON *type = cJSON_GetObjectItemCaseSensitive (json, "type");
-  if (!cJSON_IsString (type) || (type->valuestring == NULL))
-    {
-      return PK_FALSE;
-    }
-  pkStrFmt (media->type, sizeof (media->type), "%s", type->valuestring);
-
-  cJSON *uploaded = cJSON_GetObjectItemCaseSensitive (json, "uploaded");
-  if (!cJSON_IsString (uploaded) || (uploaded->valuestring == NULL))
-    {
-      return PK_FALSE;
-    }
-  pkStrFmt (media->uploaded, sizeof (media->uploaded), "%s",
-            uploaded->valuestring);
-
-  cJSON *taken = cJSON_GetObjectItemCaseSensitive (json, "taken");
-  if (taken && cJSON_IsString (taken) && (taken->valuestring != NULL))
-    {
-      pkStrFmt (media->taken, sizeof (media->taken), "%s", taken->valuestring);
-    }
-  else
-    {
-      media->taken[0] = '\0';
-    }
-
-  cJSON *owner = cJSON_GetObjectItemCaseSensitive (json, "owner");
-  if (!cJSON_IsBool (owner))
-    {
-      return PK_FALSE;
-    }
-  media->owner = cJSON_IsTrue (owner) ? 1 : 0;
-
-  cJSON *favorite = cJSON_GetObjectItemCaseSensitive (json, "favorite");
-  if (!cJSON_IsBool (favorite))
-    {
-      return PK_FALSE;
-    }
-  media->favorite = cJSON_IsTrue (favorite) ? 1 : 0;
-
-  cJSON *favorites = cJSON_GetObjectItemCaseSensitive (json, "favorites");
-  if (!cJSON_IsNumber (favorites))
-    {
-      return PK_FALSE;
-    }
-  media->favorites = (PKInt)favorites->valueint;
-
-  cJSON *approved = cJSON_GetObjectItemCaseSensitive (json, "approved");
-  if (!cJSON_IsBool (approved))
-    {
-      return PK_FALSE;
-    }
-  media->approved = cJSON_IsTrue (approved) ? 1 : 0;
-
-  return PK_TRUE;
+  return pkJsonText (json, "id", media->id, sizeof (media->id))
+         && pkJsonText (json, "type", media->type, sizeof (media->type))
+         && pkJsonText (json, "uploaded", media->uploaded,
+                        sizeof (media->uploaded))
+         && pkJsonBool (json, "owner", &media->owner)
+         && pkJsonBool (json, "favorite", &media->favorite)
+         && pkJsonInt (json, "favorites", &media->favorites)
+         && pkJsonBool (json, "approved", &media->approved);
 }
 
-/* Copies an array of strings, a member of a JSON object, into a list. */
+/* Copies an array of strings, a member of a response, into a list. */
 static PKStatus
-pkJsonStrings (PKClient *client, const cJSON *json, const PKChar *name,
+pkJsonStrings (PKClient *client, const JNJson *json, const PKChar *name,
                PKStringList *list)
 {
   *list = (PKStringList){ 0 };
 
-  const cJSON *items = cJSON_GetObjectItemCaseSensitive (json, name);
-  if (!cJSON_IsArray (items))
+  const JNValue *items = jnGet (jnRoot (json), name);
+  if (jnType (items) != JN_TARRAY)
     {
       return pkFail (client, PK_EDATA, 0, "Response without '%s'", name);
     }
 
-  PKSize count = (PKSize)cJSON_GetArraySize (items);
+  PKSize count = jnCount (items);
   list->items = pkMemZallocArray (count ? count : 1, sizeof (PKChar *));
   if (!list->items)
     {
       return pkFailMem (client);
     }
 
-  const cJSON *item = NULL;
-  cJSON_ArrayForEach (item, items)
-  {
-    if (!cJSON_IsString (item) || !item->valuestring)
-      {
-        pkStringListFree (list);
-        return pkFail (client, PK_EDATA, 0, "Malformed '%s'", name);
-      }
-    PKChar *copy = pkStrDup (item->valuestring, pkStrLen (item->valuestring));
-    if (!copy)
-      {
-        pkStringListFree (list);
-        return pkFailMem (client);
-      }
-    list->items[list->count++] = copy;
-  }
+  for (PKSize i = 0; i < count; ++i)
+    {
+      JNSize size;
+      const PKChar *text = jnString (jnAt (items, i), &size);
+      if (!text)
+        {
+          pkStringListFree (list);
+          return pkFail (client, PK_EDATA, 0, "Malformed '%s'", name);
+        }
+      PKChar *copy = pkStrDup (text, pkStrLen (text));
+      if (!copy)
+        {
+          pkStringListFree (list);
+          return pkFailMem (client);
+        }
+      list->items[list->count++] = copy;
+    }
 
   return PK_OK;
 }
@@ -427,7 +347,7 @@ pkEventList (PKClient *client, const PKChar *query, PKEventList *list)
   PKChar path[PATH_MAX_API] = "/event";
   PKStatus status
       = query ? pkQuery (client, path, sizeof (path), "q", query) : PK_OK;
-  cJSON *json = NULL;
+  JNJson *json = NULL;
   if (status == PK_OK)
     {
       status = pkCall (client, "GET", path, NULL, 200, &json);
@@ -437,34 +357,33 @@ pkEventList (PKClient *client, const PKChar *query, PKEventList *list)
       return status;
     }
 
-  const cJSON *items = cJSON_GetObjectItemCaseSensitive (json, "items");
-  if (!cJSON_IsArray (items))
+  const JNValue *items = jnGet (jnRoot (json), "items");
+  if (jnType (items) != JN_TARRAY)
     {
-      cJSON_Delete (json);
+      jnDestroy (json);
       return pkFail (client, PK_EDATA, 0, "Response without 'items'");
     }
 
-  PKSize count = (PKSize)cJSON_GetArraySize (items);
+  PKSize count = jnCount (items);
   list->events = pkMemZallocArray (count, sizeof (PKEvent));
   if (!list->events)
     {
-      cJSON_Delete (json);
+      jnDestroy (json);
       return pkFailMem (client);
     }
 
-  const cJSON *item = NULL;
-  cJSON_ArrayForEach (item, items)
-  {
-    if (!pkParseEvent ((cJSON *)item, &list->events[list->count]))
-      {
-        status = pkFail (client, PK_EDATA, 0, "Malformed event at index %lu",
-                         (unsigned long)list->count);
-        break;
-      }
-    ++list->count;
-  }
+  for (PKSize i = 0; i < count; ++i)
+    {
+      if (!pkParseEvent (jnAt (items, i), &list->events[i]))
+        {
+          status = pkFail (client, PK_EDATA, 0, "Malformed event at index %lu",
+                           (unsigned long)i);
+          break;
+        }
+      ++list->count;
+    }
 
-  cJSON_Delete (json);
+  jnDestroy (json);
   if (status != PK_OK)
     {
       pkEventListFree (list);
@@ -489,21 +408,19 @@ pkEventCreate (PKClient *client, const PKChar *name, PKEvent *event)
       return pkFail (client, PK_EARG, 0, "No event name");
     }
 
-  cJSON *body = cJSON_CreateObject ();
-  if (!body || !cJSON_AddStringToObject (body, "name", name))
+  JNWriter *body;
+  JNJson *json = NULL;
+  PKStatus status = pkBody (client, &body);
+  if (status == PK_OK)
     {
-      cJSON_Delete (body);
-      return pkFailMem (client);
+      pkBodyText (body, "name", name);
+      status = pkCall (client, "POST", "/event", body, 201, &json);
     }
-
-  cJSON *json = NULL;
-  PKStatus status = pkCall (client, "POST", "/event", body, 201, &json);
-  cJSON_Delete (body);
-  if (status == PK_OK && !pkParseEvent (json, event))
+  if (status == PK_OK && !pkParseEvent (jnRoot (json), event))
     {
       status = pkFail (client, PK_EDATA, 0, "Malformed event");
     }
-  cJSON_Delete (json);
+  jnDestroy (json);
 
   return status;
 }
@@ -522,28 +439,21 @@ pkEventUpdate (PKClient *client, const PKChar *event, const PKChar *name,
       return status;
     }
 
-  cJSON *body = cJSON_CreateObject ();
-  PKBool ok = body != NULL;
-  ok = ok && (!name || cJSON_AddStringToObject (body, "name", name));
-  ok = ok && (!from || cJSON_AddStringToObject (body, "from", from));
-  ok = ok && (!to || cJSON_AddStringToObject (body, "to", to));
-  ok = ok && (pub == -1 || cJSON_AddBoolToObject (body, "public", pub));
-  ok = ok
-       && (favorite == -1
-           || cJSON_AddBoolToObject (body, "favorite", favorite));
-  ok = ok
-       && (moderated == -1
-           || cJSON_AddBoolToObject (body, "moderated", moderated));
-  if (!ok)
+  JNWriter *body;
+  status = pkBody (client, &body);
+  if (status != PK_OK)
     {
-      cJSON_Delete (body);
-      return pkFailMem (client);
+      return status;
     }
 
-  status = pkCall (client, "PATCH", path, body, 200, NULL);
-  cJSON_Delete (body);
+  pkBodyText (body, "name", name);
+  pkBodyText (body, "from", from);
+  pkBodyText (body, "to", to);
+  pkBodyBool (body, "public", pub);
+  pkBodyBool (body, "favorite", favorite);
+  pkBodyBool (body, "moderated", moderated);
 
-  return status;
+  return pkCall (client, "PATCH", path, body, 200, NULL);
 }
 
 PKStatus
@@ -556,16 +466,14 @@ pkEventJoin (PKClient *client, const PKChar *invite, PKEvent *event,
     }
   *event = (PKEvent){ 0 };
 
-  cJSON *body = cJSON_CreateObject ();
-  if (!body || !cJSON_AddStringToObject (body, "invite", invite))
+  JNWriter *body;
+  JNJson *json = NULL;
+  PKStatus status = pkBody (client, &body);
+  if (status == PK_OK)
     {
-      cJSON_Delete (body);
-      return pkFailMem (client);
+      pkBodyText (body, "invite", invite);
+      status = pkCall (client, "POST", "/event/join", body, 200, &json);
     }
-
-  cJSON *json = NULL;
-  PKStatus status = pkCall (client, "POST", "/event/join", body, 200, &json);
-  cJSON_Delete (body);
   if (status == PK_EHTTP)
     {
       PKLong code = pkError (client)->code;
@@ -586,7 +494,7 @@ pkEventJoin (PKClient *client, const PKChar *invite, PKEvent *event,
                            "Not allowed to join the event");
         }
     }
-  if (status == PK_OK && !pkParseEvent (json, event))
+  if (status == PK_OK && !pkParseEvent (jnRoot (json), event))
     {
       status = pkFail (client, PK_EDATA, 0, "Malformed event");
     }
@@ -594,7 +502,7 @@ pkEventJoin (PKClient *client, const PKChar *invite, PKEvent *event,
     {
       status = pkJsonCopy (client, json, "url", url, size);
     }
-  cJSON_Delete (json);
+  jnDestroy (json);
 
   return status;
 }
@@ -608,7 +516,7 @@ pkEventTrusted (PKClient *client, const PKChar *event, PKStringList *list)
   PKStatus status = event ? pkPath (client, path, sizeof (path),
                                     "/event/%s/trusted", event)
                           : pkFail (client, PK_EARG, 0, "No event");
-  cJSON *json = NULL;
+  JNJson *json = NULL;
   if (status == PK_OK)
     {
       status = pkCall (client, "GET", path, NULL, 200, &json);
@@ -618,7 +526,7 @@ pkEventTrusted (PKClient *client, const PKChar *event, PKStringList *list)
     {
       status = pkJsonStrings (client, json, "items", list);
     }
-  cJSON_Delete (json);
+  jnDestroy (json);
 
   return status;
 }
@@ -644,27 +552,20 @@ pkTrustedWrite (PKClient *client, const PKChar *method, const PKChar *event,
       return status;
     }
 
-  cJSON *body = cJSON_CreateObject ();
-  cJSON *array = body ? cJSON_AddArrayToObject (body, "guests") : NULL;
-  PKBool ok = array != NULL;
-  for (PKSize i = 0; ok && i < count; ++i)
+  JNWriter *body;
+  JNJson *json = NULL;
+  status = pkBody (client, &body);
+  if (status == PK_OK)
     {
-      cJSON *entry = entries[i] ? cJSON_CreateString (entries[i]) : NULL;
-      ok = entry && cJSON_AddItemToArray (array, entry);
-      if (!ok)
+      jnWriteName (body, "guests");
+      jnWriteArray (body);
+      for (PKSize i = 0; i < count; ++i)
         {
-          cJSON_Delete (entry);
+          jnWriteString (body, entries[i]);
         }
+      jnWriteEnd (body);
+      status = pkCall (client, method, path, body, 200, &json);
     }
-  if (!ok)
-    {
-      cJSON_Delete (body);
-      return pkFailMem (client);
-    }
-
-  cJSON *json = NULL;
-  status = pkCall (client, method, path, body, 200, &json);
-  cJSON_Delete (body);
   if (status == PK_EHTTP && pkError (client)->code == 400)
     {
       status = pkFail (client, PK_EHTTP, 400,
@@ -674,7 +575,7 @@ pkTrustedWrite (PKClient *client, const PKChar *method, const PKChar *event,
     {
       status = pkJsonStrings (client, json, "items", list);
     }
-  cJSON_Delete (json);
+  jnDestroy (json);
   if (list == &dummy)
     {
       pkStringListFree (&dummy);
@@ -711,51 +612,36 @@ pkStringListFree (PKStringList *list)
   list->count = 0;
 }
 
-/* An integer member, or fallback when it is missing or not a number. */
-static PKInt
-pkJsonInt (const cJSON *json, const PKChar *name, PKInt fallback)
-{
-  const cJSON *item = cJSON_GetObjectItemCaseSensitive (json, name);
-  return cJSON_IsNumber (item) ? item->valueint : fallback;
-}
-
 /* Reads a look as GET and PUT on /event/{id}/shader give it. */
 static PKStatus
-pkParseShader (PKClient *client, const cJSON *json, PKShader *shader)
+pkParseShader (PKClient *client, const JNValue *json, PKShader *shader)
 {
-  const cJSON *enabled = cJSON_GetObjectItemCaseSensitive (json, "enabled");
-  const cJSON *progress = cJSON_GetObjectItemCaseSensitive (json, "progress");
-  const cJSON *errors = cJSON_GetObjectItemCaseSensitive (json, "errors");
-  const cJSON *script = cJSON_GetObjectItemCaseSensitive (json, "shader");
-  if (!cJSON_IsBool (enabled) || !cJSON_IsObject (progress)
-      || !cJSON_IsArray (errors)
-      || !(cJSON_IsNull (script) || cJSON_IsObject (script)))
+  const JNValue *progress = jnGet (json, "progress");
+  const JNValue *errors = jnGet (json, "errors");
+  const JNValue *script = jnGet (json, "shader");
+  if (!pkJsonBool (json, "enabled", &shader->enabled)
+      || jnType (progress) != JN_TOBJECT || jnType (errors) != JN_TARRAY
+      || (jnType (script) != JN_TNULL && jnType (script) != JN_TOBJECT))
     {
       return pkFail (client, PK_EDATA, 0, "Malformed look");
     }
 
-  shader->enabled = cJSON_IsTrue (enabled) ? PK_TRUE : PK_FALSE;
-  shader->photos = pkJsonInt (progress, "photos", 0);
-  shader->shaded = pkJsonInt (progress, "shaded", 0);
-  shader->failed = pkJsonInt (progress, "failed", 0);
-  shader->stopped
-      = cJSON_IsTrue (cJSON_GetObjectItemCaseSensitive (progress, "stopped"))
-            ? PK_TRUE
-            : PK_FALSE;
+  // What is missing stays zero.
+  pkJsonInt (progress, "photos", &shader->photos);
+  pkJsonInt (progress, "shaded", &shader->shaded);
+  pkJsonInt (progress, "failed", &shader->failed);
+  pkJsonBool (progress, "stopped", &shader->stopped);
 
-  if (cJSON_IsObject (script))
+  if (jnType (script) == JN_TOBJECT)
     {
-      const PKChar *id = pkJsonString (script, "id");
       const PKChar *code = pkJsonString (script, "code");
-      const PKChar *created = pkJsonString (script, "created");
-      if (!id || !code)
+      if (!code || !pkJsonText (script, "id", shader->id, sizeof (shader->id)))
         {
           return pkFail (client, PK_EDATA, 0, "Malformed look");
         }
-      pkStrFmt (shader->id, sizeof (shader->id), "%s", id);
-      pkStrFmt (shader->created, sizeof (shader->created), "%s",
-                created ? created : "");
-      shader->version = pkJsonInt (script, "version", 0);
+      pkJsonText (script, "created", shader->created,
+                  sizeof (shader->created));
+      pkJsonInt (script, "version", &shader->version);
       shader->code = pkStrDup (code, pkStrLen (code));
       if (!shader->code)
         {
@@ -763,25 +649,23 @@ pkParseShader (PKClient *client, const cJSON *json, PKShader *shader)
         }
     }
 
-  PKSize count = (PKSize)cJSON_GetArraySize (errors);
+  PKSize count = jnCount (errors);
   shader->errors
       = pkMemZallocArray (count ? count : 1, sizeof (PKShaderError));
   if (!shader->errors)
     {
       return pkFailMem (client);
     }
-  const cJSON *item = NULL;
-  cJSON_ArrayForEach (item, errors)
-  {
-    PKShaderError *error = &shader->errors[shader->errorCount++];
-    const PKChar *code = pkJsonString (item, "code");
-    const PKChar *message = pkJsonString (item, "message");
-    pkStrFmt (error->code, sizeof (error->code), "%s", code ? code : "");
-    pkStrFmt (error->message, sizeof (error->message), "%s",
-              message ? message : "");
-    error->line = pkJsonInt (item, "line", -1);
-    error->photos = pkJsonInt (item, "photos", 0);
-  }
+  for (PKSize i = 0; i < count; ++i)
+    {
+      const JNValue *item = jnAt (errors, i);
+      PKShaderError *error = &shader->errors[shader->errorCount++];
+      pkJsonText (item, "code", error->code, sizeof (error->code));
+      pkJsonText (item, "message", error->message, sizeof (error->message));
+      error->line = -1;
+      pkJsonInt (item, "line", &error->line);
+      pkJsonInt (item, "photos", &error->photos);
+    }
 
   return PK_OK;
 }
@@ -795,16 +679,16 @@ pkEventShader (PKClient *client, const PKChar *event, PKShader *shader)
   PKStatus status
       = event ? pkPath (client, path, sizeof (path), "/event/%s/shader", event)
               : pkFail (client, PK_EARG, 0, "No event");
-  cJSON *json = NULL;
+  JNJson *json = NULL;
   if (status == PK_OK)
     {
       status = pkCall (client, "GET", path, NULL, 200, &json);
     }
   if (status == PK_OK)
     {
-      status = pkParseShader (client, json, shader);
+      status = pkParseShader (client, jnRoot (json), shader);
     }
-  cJSON_Delete (json);
+  jnDestroy (json);
   if (status != PK_OK)
     {
       pkShaderFree (shader);
@@ -831,30 +715,20 @@ pkEventShaderSet (PKClient *client, const PKChar *event, const PKChar *code,
       return status;
     }
 
-  cJSON *body = cJSON_CreateObject ();
-  PKBool ok = body != NULL;
-  if (ok && code)
-    {
-      ok = cJSON_AddStringToObject (body, "code", code) != NULL;
-    }
-  if (ok && enabled >= 0)
-    {
-      ok = cJSON_AddBoolToObject (body, "enabled", enabled ? 1 : 0) != NULL;
-    }
-  if (!ok)
-    {
-      cJSON_Delete (body);
-      return pkFailMem (client);
-    }
-
-  cJSON *json = NULL;
-  status = pkCall (client, "PUT", path, body, 200, &json);
-  cJSON_Delete (body);
+  JNWriter *body;
+  JNJson *json = NULL;
+  status = pkBody (client, &body);
   if (status == PK_OK)
     {
-      status = pkParseShader (client, json, shader);
+      pkBodyText (body, "code", code);
+      pkBodyBool (body, "enabled", enabled);
+      status = pkCall (client, "PUT", path, body, 200, &json);
     }
-  cJSON_Delete (json);
+  if (status == PK_OK)
+    {
+      status = pkParseShader (client, jnRoot (json), shader);
+    }
+  jnDestroy (json);
   if (status != PK_OK || shader == &dummy)
     {
       pkShaderFree (shader);
@@ -878,7 +752,7 @@ pkEventLink (PKClient *client, const PKChar *event, PKChar *link, PKSize size)
   PKStatus status
       = event ? pkPath (client, path, sizeof (path), "/event/%s/link", event)
               : pkFail (client, PK_EARG, 0, "No event");
-  cJSON *json = NULL;
+  JNJson *json = NULL;
   if (status == PK_OK)
     {
       status = pkCall (client, "GET", path, NULL, 200, &json);
@@ -887,7 +761,7 @@ pkEventLink (PKClient *client, const PKChar *event, PKChar *link, PKSize size)
     {
       status = pkJsonCopy (client, json, "link", link, size);
     }
-  cJSON_Delete (json);
+  jnDestroy (json);
 
   return status;
 }
@@ -955,7 +829,7 @@ pkMediaList (PKClient *client, const PKChar *event, PKMediaList *list)
   PKStatus status
       = event ? pkPath (client, path, sizeof (path), "/event/%s/media", event)
               : pkFail (client, PK_EARG, 0, "No event");
-  cJSON *json = NULL;
+  JNJson *json = NULL;
   if (status == PK_OK)
     {
       status = pkCall (client, "GET", path, NULL, 200, &json);
@@ -965,34 +839,33 @@ pkMediaList (PKClient *client, const PKChar *event, PKMediaList *list)
       return status;
     }
 
-  const cJSON *items = cJSON_GetObjectItemCaseSensitive (json, "items");
-  if (!cJSON_IsArray (items))
+  const JNValue *items = jnGet (jnRoot (json), "items");
+  if (jnType (items) != JN_TARRAY)
     {
-      cJSON_Delete (json);
+      jnDestroy (json);
       return pkFail (client, PK_EDATA, 0, "Response without 'items'");
     }
 
-  PKSize count = (PKSize)cJSON_GetArraySize (items);
+  PKSize count = jnCount (items);
   list->media = pkMemZallocArray (count, sizeof (PKMedia));
   if (!list->media)
     {
-      cJSON_Delete (json);
+      jnDestroy (json);
       return pkFailMem (client);
     }
 
-  const cJSON *item = NULL;
-  cJSON_ArrayForEach (item, items)
-  {
-    if (!pkParseMedia ((cJSON *)item, &list->media[list->count]))
-      {
-        status = pkFail (client, PK_EDATA, 0, "Malformed media at index %lu",
-                         (unsigned long)list->count);
-        break;
-      }
-    ++list->count;
-  }
+  for (PKSize i = 0; i < count; ++i)
+    {
+      if (!pkParseMedia (jnAt (items, i), &list->media[i]))
+        {
+          status = pkFail (client, PK_EDATA, 0, "Malformed media at index %lu",
+                           (unsigned long)i);
+          break;
+        }
+      ++list->count;
+    }
 
-  cJSON_Delete (json);
+  jnDestroy (json);
   if (status != PK_OK)
     {
       pkMediaListFree (list);
@@ -1052,19 +925,16 @@ pkMediaUpdate (PKClient *client, const PKChar *event, const PKChar *media,
       return status;
     }
 
-  cJSON *body = cJSON_CreateObject ();
-  if (!body
-      || (favorite != -1
-          && !cJSON_AddBoolToObject (body, "favorite", favorite)))
+  JNWriter *body;
+  status = pkBody (client, &body);
+  if (status != PK_OK)
     {
-      cJSON_Delete (body);
-      return pkFailMem (client);
+      return status;
     }
 
-  status = pkCall (client, "PATCH", path, body, 200, NULL);
-  cJSON_Delete (body);
+  pkBodyBool (body, "favorite", favorite);
 
-  return status;
+  return pkCall (client, "PATCH", path, body, 200, NULL);
 }
 
 PKStatus
@@ -1108,38 +978,37 @@ pkUploadStart (PKClient *client, const PKChar *event, const PKChar *type,
       return status;
     }
 
-  cJSON *body = cJSON_CreateObject ();
-  if (!body || !cJSON_AddStringToObject (body, "type", type)
-      || !cJSON_AddNumberToObject (body, "size", (double)length))
+  JNWriter *body;
+  JNJson *json = NULL;
+  status = pkBody (client, &body);
+  if (status == PK_OK)
     {
-      cJSON_Delete (body);
-      return pkFailMem (client);
+      pkBodyText (body, "type", type);
+      jnWriteName (body, "size");
+      jnWriteInt (body, length);
+      status = pkCall (client, "POST", path, body, 200, &json);
     }
-
-  cJSON *json = NULL;
-  status = pkCall (client, "POST", path, body, 200, &json);
-  cJSON_Delete (body);
   if (status == PK_OK)
     {
       status = pkJsonCopy (client, json, "session", session, size);
     }
   if (status == PK_OK)
     {
-      const cJSON *jsize = cJSON_GetObjectItemCaseSensitive (json, "size");
-      const cJSON *jtotal = cJSON_GetObjectItemCaseSensitive (json, "total");
-      if (!cJSON_IsNumber (jsize) || !cJSON_IsNumber (jtotal)
-          || jsize->valueint <= 0 || jtotal->valueint < 0)
+      PKInt bytes, chunks;
+      if (!pkJsonInt (jnRoot (json), "size", &bytes)
+          || !pkJsonInt (jnRoot (json), "total", &chunks) || bytes <= 0
+          || chunks < 0)
         {
           status = pkFail (client, PK_EDATA, 0,
                            "Malformed upload session response");
         }
       else
         {
-          *chunk = jsize->valueint;
-          *total = jtotal->valueint;
+          *chunk = bytes;
+          *total = chunks;
         }
     }
-  cJSON_Delete (json);
+  jnDestroy (json);
 
   return status;
 }
@@ -1189,7 +1058,7 @@ pkUploadComplete (PKClient *client, const PKChar *event, const PKChar *session,
             ? pkPath (client, path, sizeof (path),
                       "/event/%s/media/upload/%s/complete", event, session)
             : pkFail (client, PK_EARG, 0, "No event or session");
-  cJSON *json = NULL;
+  JNJson *json = NULL;
   if (status == PK_OK)
     {
       status = pkCall (client, "POST", path, NULL, 200, &json);
@@ -1198,7 +1067,7 @@ pkUploadComplete (PKClient *client, const PKChar *event, const PKChar *session,
     {
       status = pkJsonCopy (client, json, "id", id, size);
     }
-  cJSON_Delete (json);
+  jnDestroy (json);
 
   return status;
 }
@@ -1254,7 +1123,7 @@ pkDiagSend (PKClient *client, const PKChar *report, PKBool account,
     }
 
   // 201 for a new report, 200 for one sent before.
-  cJSON *json = NULL;
+  JNJson *json = NULL;
   status = pkExpect (client, &response, response.status == 200 ? 200 : 201);
   if (status == PK_OK)
     {
@@ -1264,7 +1133,7 @@ pkDiagSend (PKClient *client, const PKChar *report, PKBool account,
     {
       status = pkJsonCopy (client, json, "reference", reference, size);
     }
-  cJSON_Delete (json);
+  jnDestroy (json);
   pkResponseFree (&response);
 
   return status == PK_OK ? PK_OK
@@ -1287,8 +1156,9 @@ pkDiagProbe (PKClient *client, PKProbe *probe)
       = { "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY" };
   for (PKSize i = 0; i < PK_COUNTOF (proxies) && !probe->proxy; ++i)
     {
-      const PKChar *value = pkEnvGet (proxies[i]);
+      PKChar *value = pkEnvGet (proxies[i]);
       probe->proxy = value && value[0];
+      pkMemFree (value);
     }
 
   // Without the login: whether it works is another question.

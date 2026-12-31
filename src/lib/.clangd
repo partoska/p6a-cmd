@@ -32,5 +32,5 @@ CompileFlags:
     - "-D_XOPEN_SOURCE=700"
     - "--include-directory=../inc"
     - "--include-directory=../src"
-    - "--include-directory=../../3rdparty/cJSON"
     - "--include-directory=../../../deps/bikini/inc"
+    - "--include-directory=../../../deps/jasoni/inc"

@@ -196,6 +196,19 @@ pkToWide (const PKChar *utf8)
   return wide;
 }
 
+static PKChar *
+pkFromWide (const wchar_t *wide)
+{
+  PKInt len = WideCharToMultiByte (CP_UTF8, 0, wide, -1, NULL, 0, NULL, NULL);
+  PKChar *utf8 = len > 0 ? malloc ((size_t)len) : NULL;
+  if (utf8)
+    {
+      WideCharToMultiByte (CP_UTF8, 0, wide, -1, utf8, len, NULL, NULL);
+    }
+
+  return utf8;
+}
+
 static PKInt
 pkStat (const PKChar *path, PKStat *st)
 {
@@ -396,16 +409,50 @@ pkSysErrorText (PKInt code)
   return strerror (code);
 }
 
-const PKChar *
+PKChar *
 pkEnvGet (const PKChar *name)
 {
-  return getenv (name);
+#ifdef _WIN32
+  // getenv() has the values in the code page of the system.
+  wchar_t *wide = pkToWide (name);
+  const wchar_t *value = wide ? _wgetenv (wide) : NULL;
+  free (wide);
+
+  return value ? pkFromWide (value) : NULL;
+#else
+  const PKChar *value = getenv (name);
+
+  return value ? pkStrDup (value, pkStrLen (value)) : NULL;
+#endif
 }
 
 PKBool
 pkCwd (PKChar *buf, PKSize size)
 {
+#ifdef _WIN32
+  wchar_t *wide = _wgetcwd (NULL, 0);
+  PKChar *utf8 = wide ? pkFromWide (wide) : NULL;
+  free (wide);
+  if (!utf8)
+    {
+      return PK_FALSE;
+    }
+
+  PKBool ok = pkStrLen (utf8) < size;
+  if (ok)
+    {
+      memcpy (buf, utf8, pkStrLen (utf8) + 1);
+    }
+  else
+    {
+      errno = ERANGE;
+    }
+  free (utf8);
+
+  return ok;
+#else
   return getcwd (buf, size) ? PK_TRUE : PK_FALSE;
+#endif
 }
 
 PKTime

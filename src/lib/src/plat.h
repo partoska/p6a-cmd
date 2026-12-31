@@ -342,17 +342,18 @@ PKTime pkStrToTime (const PKChar *str);
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
 /**
- * Gets an environment variable.
+ * Gets an environment variable, in UTF-8 on Windows too.
  *
  * @param name Variable name.
- * @return Value owned by the C library, or NULL when unset.
+ * @return New string to release with pkMemFree(), or NULL when unset (or out
+ *         of memory).
  */
-const PKChar *pkEnvGet (const PKChar *name);
+PKChar *pkEnvGet (const PKChar *name);
 
 /**
  * Gets the current directory.
  *
- * @param buf  Receives the path.
+ * @param buf  Receives the path, in UTF-8 on Windows too.
  * @param size Capacity of buf in bytes.
  * @return PK_TRUE on success, PK_FALSE otherwise (pkSysError() tells why).
  */

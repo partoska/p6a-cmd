@@ -49,6 +49,8 @@
 #include <direct.h>
 #include <io.h>
 #include <windows.h>
+// Needs the types of windows.h.
+#include <shellapi.h>
 #else
 #include <dirent.h>
 #include <sys/utsname.h>
@@ -319,6 +321,46 @@ pkcFileRename (const PKChar *from, const PKChar *to)
   return ok;
 #else
   return rename (from, to) == 0;
+#endif
+}
+
+PKChar **
+pkcArguments (PKInt *argc, PKChar **argv)
+{
+#ifdef _WIN32
+  PKInt count = 0;
+  wchar_t **wide = CommandLineToArgvW (GetCommandLineW (), &count);
+  if (!wide)
+    {
+      return argv;
+    }
+
+  PKChar **args = calloc ((size_t)count + 1, sizeof (*args));
+  PKBool ok = args != NULL;
+  for (PKInt i = 0; ok && i < count; ++i)
+    {
+      PKInt size
+          = WideCharToMultiByte (CP_UTF8, 0, wide[i], -1, NULL, 0, NULL, NULL);
+      args[i] = size > 0 ? malloc ((size_t)size) : NULL;
+      ok = args[i] && pkcFromWide (wide[i], args[i], (PKSize)size);
+    }
+  LocalFree (wide);
+
+  if (!ok)
+    {
+      for (PKInt i = 0; args && i < count; ++i)
+        {
+          free (args[i]);
+        }
+      free (args);
+      return argv;
+    }
+
+  *argc = count;
+  return args;
+#else
+  (void)argc;
+  return argv;
 #endif
 }
 

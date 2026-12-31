@@ -28,7 +28,7 @@
 # Project configuration.
 PROJECT = p6a
 LIBRARY = partoska
-VERSION = 2.6.0
+VERSION = 2.6.1
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 LIBDIR ?= $(PREFIX)/lib
@@ -63,8 +63,7 @@ LIB_SRCS = $(SRCDIR)/lib/src/client.c \
            $(SRCDIR)/lib/src/upload.c \
            $(SRCDIR)/lib/src/throttle.c \
            $(SRCDIR)/lib/src/base64.c \
-           $(SRCDIR)/lib/src/plat.c \
-           $(SRCDIR)/3rdparty/cJSON/cJSON.c
+           $(SRCDIR)/lib/src/plat.c
 
 CLI_SRCS = $(SRCDIR)/cli/src/arg.c \
            $(SRCDIR)/cli/src/log.c \
@@ -90,13 +89,14 @@ CLI_SRCS = $(SRCDIR)/cli/src/arg.c \
 
 LIB_OBJS = $(LIB_SRCS:$(SRCDIR)/%.c=$(OBJDIR)/%.o)
 CLI_OBJS = $(CLI_SRCS:$(SRCDIR)/%.c=$(OBJDIR)/%.o)
-DEPS = $(LIB_OBJS:.o=.d) $(CLI_OBJS:.o=.d) $(BIKINI_OBJS:.o=.d)
+DEPS = $(LIB_OBJS:.o=.d) $(CLI_OBJS:.o=.d) $(BIKINI_OBJS:.o=.d) \
+       $(JASONI_OBJS:.o=.d)
 
 # Include directories: the library sees its public and internal headers,
 # the command line tool only the public ones.
 LIB_INCLUDES = -I$(SRCDIR)/lib/inc \
                -I$(SRCDIR)/lib/src \
-               -I$(SRCDIR)/3rdparty/cJSON \
+               $(JASONI_CFLAGS) \
                $(CURL_CFLAGS)
 CLI_INCLUDES = -I$(SRCDIR)/lib/inc \
                -I$(SRCDIR)/cli/src
@@ -148,6 +148,11 @@ endif
 BIKINI_CFLAGS = -Ideps/bikini/inc -include deps/bikini/rename.h
 BIKINI_OBJS = $(OBJDIR)/deps/bikini-bikini.o $(OBJDIR)/deps/bikini-plat.o
 
+# Jasoni (https://github.com/partoska/jasoni), our JSON library, compiled into
+# the library alone, in the same way.
+JASONI_CFLAGS = -Ideps/jasoni/inc -include deps/jasoni/rename.h
+JASONI_OBJS = $(OBJDIR)/deps/jasoni-jasoni.o $(OBJDIR)/deps/jasoni-plat.o
+
 # Complete CFLAGS; DEPFLAGS rebuild objects when a header changes.
 CFLAGS = $(CFLAGS_COMMON) $(CFLAGS_BUILD) $(BIKINI_CFLAGS)
 DEPFLAGS = -MMD -MP
@@ -193,6 +198,7 @@ TEST_BINS = $(TESTBINDIR)/test_base64 \
             $(TESTBINDIR)/test_throttle \
             $(TESTBINDIR)/test_config \
             $(TESTBINDIR)/test_session \
+            $(TESTBINDIR)/test_http \
             $(TESTBINDIR)/test_arg \
             $(TESTBINDIR)/test_ini
 
@@ -209,17 +215,12 @@ $(TARGET): $(CLI_OBJS) $(BIKINI_OBJS) $(LIBTARGET) | $(BINDIR_BUILD)
 	@echo "Build complete: $@"
 
 # Library archive.
-$(LIBTARGET): $(LIB_OBJS) $(BIKINI_OBJS)
+$(LIBTARGET): $(LIB_OBJS) $(BIKINI_OBJS) $(JASONI_OBJS)
 	@echo "Archiving lib$(LIBRARY)..."
-	$(AR) $(ARFLAGS) $@ $(LIB_OBJS) $(BIKINI_OBJS)
+	$(AR) $(ARFLAGS) $@ $(LIB_OBJS) $(BIKINI_OBJS) $(JASONI_OBJS)
 
 # Compile source files.
 $(OBJDIR)/lib/%.o: $(SRCDIR)/lib/%.c
-	@mkdir -p $(dir $@)
-	@echo "Compiling $<..."
-	$(CC) $(CFLAGS) $(LIB_INCLUDES) $(DEPFLAGS) -c $< -o $@
-
-$(OBJDIR)/3rdparty/%.o: $(SRCDIR)/3rdparty/%.c
 	@mkdir -p $(dir $@)
 	@echo "Compiling $<..."
 	$(CC) $(CFLAGS) $(LIB_INCLUDES) $(DEPFLAGS) -c $< -o $@
@@ -229,6 +230,11 @@ $(OBJDIR)/deps/bikini-%.o: deps/bikini/src/%.c
 	@mkdir -p $(dir $@)
 	@echo "Compiling $<..."
 	$(CC) $(CFLAGS) -fno-strict-aliasing $(DEPFLAGS) -c $< -o $@
+
+$(OBJDIR)/deps/jasoni-%.o: deps/jasoni/src/%.c
+	@mkdir -p $(dir $@)
+	@echo "Compiling $<..."
+	$(CC) $(CFLAGS) $(JASONI_CFLAGS) -fno-strict-aliasing $(DEPFLAGS) -c $< -o $@
 
 $(OBJDIR)/cli/%.o: $(SRCDIR)/cli/%.c
 	@mkdir -p $(dir $@)
@@ -255,6 +261,9 @@ $(TESTBINDIR)/test_config: $(TESTDIR)/test_config.c $(LIB_CORE) $(BIKINI_OBJS) |
 $(TESTBINDIR)/test_session: $(TESTDIR)/test_session.c $(SRCDIR)/lib/src/session.c \
                             $(LIB_CORE) $(BIKINI_OBJS) | $(TESTBINDIR)
 	$(CC) $(LIB_TEST_CFLAGS) $^ -o $@
+
+$(TESTBINDIR)/test_http: $(TESTDIR)/test_http.c $(LIBTARGET) | $(TESTBINDIR)
+	$(CC) $(LIB_TEST_CFLAGS) $(JASONI_CFLAGS) $^ -o $@ $(LDFLAGS)
 
 $(TESTBINDIR)/test_arg: $(TESTDIR)/test_arg.c $(SRCDIR)/cli/src/arg.c \
                         $(SRCDIR)/cli/src/plat.c $(SRCDIR)/cli/src/log.c | $(TESTBINDIR)

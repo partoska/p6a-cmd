@@ -62,9 +62,40 @@ target_link_libraries(test_config PRIVATE partoska_bikini)
 pl_lib_test(session ${LIB}/src/session.c ${LIB_CORE})
 target_link_libraries(test_session PRIVATE partoska_bikini)
 
+# test_http — tests how http.c reads responses, without a network. It links the
+# whole library, which has Jasoni in it, and takes only the headers from there.
+add_executable(test_http test_http.c)
+target_include_directories(test_http PRIVATE
+    ${LIB}/inc ${LIB}/src ${CMAKE_CURRENT_SOURCE_DIR}
+    $<TARGET_PROPERTY:partoska_jasoni,INTERFACE_INCLUDE_DIRECTORIES>)
+target_compile_options(test_http PRIVATE
+    $<TARGET_PROPERTY:partoska_jasoni,INTERFACE_COMPILE_OPTIONS>)
+target_link_libraries(test_http PRIVATE partoska)
+add_test(NAME http COMMAND test_http)
+
 # test_arg — tests the command line parser (depends on plat.c, log.c)
 pl_cli_test(arg ${CLI}/src/arg.c ${CLI}/src/plat.c ${CLI}/src/log.c)
 
 # test_ini — tests the INI files of sync (depends on plat.c, log.c and Bikini)
 pl_cli_test(ini ${CLI}/src/ini.c ${CLI}/src/plat.c ${CLI}/src/log.c)
 target_link_libraries(test_ini PRIVATE partoska_bikini)
+
+# arguments — the tool reads its arguments as UTF-8 on every system: it finds
+# the login in a folder whose name no code page of Windows can spell.
+set(ARGUMENTS_DIR "${CMAKE_CURRENT_BINARY_DIR}/Žluťoučký Ω 日本")
+file(WRITE "${ARGUMENTS_DIR}/p6a.ini"
+    "[Global]\nVersion=1.0.0\nEndpoint=http://127.0.0.1:1\n"
+    "[Login]\nAccess=test\nRefresh=test\nExpires=4102444800\n")
+add_test(NAME arguments COMMAND p6a status -D "${ARGUMENTS_DIR}")
+
+# environment_* — the same for the folders it finds by itself: P6A_HOME, .p6a
+# in the home folder, and the current folder without a home.
+file(COPY "${ARGUMENTS_DIR}/p6a.ini" DESTINATION "${ARGUMENTS_DIR}/.p6a")
+set(NO_HOME --unset=P6A_HOME --unset=HOME --unset=USERPROFILE)
+add_test(NAME environment_p6a_home COMMAND "${CMAKE_COMMAND}" -E env ${NO_HOME}
+    "P6A_HOME=${ARGUMENTS_DIR}" $<TARGET_FILE:p6a> status)
+add_test(NAME environment_home COMMAND "${CMAKE_COMMAND}" -E env ${NO_HOME}
+    "$<IF:$<BOOL:${WIN32}>,USERPROFILE,HOME>=${ARGUMENTS_DIR}"
+    $<TARGET_FILE:p6a> status)
+add_test(NAME environment_current COMMAND "${CMAKE_COMMAND}" -E env ${NO_HOME}
+    $<TARGET_FILE:p6a> status WORKING_DIRECTORY "${ARGUMENTS_DIR}")

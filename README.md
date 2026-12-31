@@ -6,7 +6,7 @@
 
 Manage and sync your event photos from [Partoska](https://www.partoska.com) — right from your terminal.
 
-[![Version](https://img.shields.io/badge/version-2.6.0-blue.svg)](https://github.com/partoska/p6a-cmd/releases/tag/v2.6.0) [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE.txt) [![Build](https://github.com/partoska/p6a-cmd/actions/workflows/build.yml/badge.svg)](https://github.com/partoska/p6a-cmd/actions/workflows/build.yml)
+[![Version](https://img.shields.io/badge/version-2.6.1-blue.svg)](https://github.com/partoska/p6a-cmd/releases/tag/v2.6.1) [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE.txt) [![Build](https://github.com/partoska/p6a-cmd/actions/workflows/build.yml/badge.svg)](https://github.com/partoska/p6a-cmd/actions/workflows/build.yml)
 [![npm](https://img.shields.io/npm/v/@partoska/p6a.svg)](https://www.npmjs.com/package/@partoska/p6a)
 
 ## What is this?
@@ -1125,7 +1125,7 @@ Every package of `p6a` (and `make install` or `cmake --install`) installs the st
 cc app.c $(pkg-config --cflags --libs partoska) -o app
 ```
 
-The library depends on libcurl, which `partoska.pc` names, so install the libcurl development files too. Our INI library [Bikini](https://github.com/partoska/bikini) is compiled in under private names, so your program may use a Bikini of its own. With a static libcurl, as on Windows, add `--static`.
+The library depends on libcurl, which `partoska.pc` names, so install the libcurl development files too. Our INI library [Bikini](https://github.com/partoska/bikini) and our JSON library [Jasoni](https://github.com/partoska/jasoni) are compiled in under private names, so your program may use its own copies of them. With a static libcurl, as on Windows, add `--static`.
 
 Without installing, add this repository to a CMake project and link the `partoska` target:
 

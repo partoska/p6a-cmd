@@ -51,19 +51,15 @@ add_library(partoska
     src/throttle.h src/throttle.c src/base64.h src/base64.c
 
     # Platform layer
-    src/plat.h src/plat.c
-
-    # Vendored code
-    ${PROJECT_SOURCE_DIR}/src/3rdparty/cJSON/cJSON.c)
+    src/plat.h src/plat.c)
 
 target_include_directories(partoska
     PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/inc"
     PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/src"
-        "${PROJECT_SOURCE_DIR}/src/3rdparty/cJSON")
-# The objects of Bikini go into the library, so its users need nothing extra.
-target_link_libraries(partoska PRIVATE partoska_bikini)
+        "${CMAKE_CURRENT_SOURCE_DIR}/src")
+# Their objects go into the library, so its users need nothing extra.
+target_link_libraries(partoska PRIVATE partoska_bikini partoska_jasoni)
 set_target_properties(partoska PROPERTIES
     VERSION ${PROJECT_VERSION}
     SOVERSION ${PROJECT_VERSION_MAJOR}

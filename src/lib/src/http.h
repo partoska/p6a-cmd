@@ -33,8 +33,8 @@
  * Includes
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
-#include "cJSON.h"
 #include "client.h"
+#include "jasoni.h"
 #include "plat.h"
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
@@ -101,11 +101,12 @@ PKStatus pkExpect (PKClient *client, const PKResponse *response,
  *
  * @param client   Client to record failures in.
  * @param response Response to parse.
- * @param json     Receives the object; release with cJSON_Delete().
+ * @param json     Receives the document, whose root is an object; release with
+ *                 jnDestroy(). NULL on failure.
  * @return PK_OK on success, PK_EDATA or PK_EMEM.
  */
 PKStatus pkResponseJson (PKClient *client, const PKResponse *response,
-                         cJSON **json);
+                         JNJson **json);
 
 /**
  * Releases the body of a response.
@@ -132,6 +133,27 @@ PKVoid pkHttpVersions (PKChar *curl, PKSize curlSize, PKChar *ssl,
  * @param name Member name.
  * @return The string, or NULL when missing or not a string.
  */
-const PKChar *pkJsonString (const cJSON *json, const PKChar *name);
+const PKChar *pkJsonString (const JNValue *json, const PKChar *name);
+
+/**
+ * Gets a number member of a JSON object, cut to a whole number in the range
+ * of PKInt.
+ *
+ * @param json  Object.
+ * @param name  Member name.
+ * @param value Receives the number; left alone on failure.
+ * @return PK_FALSE when missing or not a number.
+ */
+PKBool pkJsonInt (const JNValue *json, const PKChar *name, PKInt *value);
+
+/**
+ * Gets a boolean member of a JSON object.
+ *
+ * @param json  Object.
+ * @param name  Member name.
+ * @param value Receives the value; left alone on failure.
+ * @return PK_FALSE when missing or not a boolean.
+ */
+PKBool pkJsonBool (const JNValue *json, const PKChar *name, PKBool *value);
 
 #endif

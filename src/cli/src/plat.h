@@ -318,6 +318,17 @@ PKInt pkcOptIndex (void);
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
 /**
+ * Gets the arguments of the program in UTF-8. Windows gives main() the
+ * arguments in the code page of the system, which lacks most characters.
+ *
+ * @param argc Number of arguments as received by main; updated.
+ * @param argv Arguments as received by main.
+ * @return Arguments in UTF-8, ended by NULL and valid until the program ends;
+ *         argv itself where it is UTF-8 already, or when out of memory.
+ */
+PKChar **pkcArguments (PKInt *argc, PKChar **argv);
+
+/**
  * Prints formatted text to the standard output or error.
  *
  * @param error PK_TRUE for the standard error, PK_FALSE for the output.

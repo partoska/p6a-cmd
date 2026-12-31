@@ -127,23 +127,23 @@ pkPost (PKClient *client, const PKChar *url, const PKChar *body,
 
 /* Stores the tokens of a token response and saves the login. */
 static PKStatus
-pkStoreTokens (PKClient *client, const cJSON *json, PKBool keepRefresh)
+pkStoreTokens (PKClient *client, const JNValue *json, PKBool keepRefresh)
 {
-  const cJSON *expires = cJSON_GetObjectItemCaseSensitive (json, "expires_in");
+  PKInt expires;
   const PKChar *access = pkJsonString (json, "access_token");
   const PKChar *refresh = pkJsonString (json, "refresh_token");
   if (!refresh && keepRefresh)
     {
       refresh = client->cfg->login->refresh;
     }
-  if (!cJSON_IsNumber (expires) || expires->valueint <= 0 || !access
+  if (!pkJsonInt (json, "expires_in", &expires) || expires <= 0 || !access
       || !refresh)
     {
       return pkFail (client, PK_EDATA, 0, "Malformed token response");
     }
 
-  PKStatus status = pkCfgSetLogin (client->cfg, access, refresh,
-                                   pkTimeNow () + expires->valueint);
+  PKStatus status
+      = pkCfgSetLogin (client->cfg, access, refresh, pkTimeNow () + expires);
   if (status != PK_OK)
     {
       return pkFailMem (client);
@@ -190,7 +190,7 @@ pkRenew (PKClient *client)
       return status;
     }
 
-  cJSON *json = NULL;
+  JNJson *json = NULL;
   if (response.status == 400 || response.status == 401)
     {
       status = pkFail (client, PK_EAUTH, response.status,
@@ -199,10 +199,10 @@ pkRenew (PKClient *client)
   else if ((status = pkExpect (client, &response, 200)) == PK_OK
            && (status = pkResponseJson (client, &response, &json)) == PK_OK)
     {
-      status = pkStoreTokens (client, json, PK_TRUE);
+      status = pkStoreTokens (client, jnRoot (json), PK_TRUE);
     }
 
-  cJSON_Delete (json);
+  jnDestroy (json);
   pkResponseFree (&response);
 
   return status;
@@ -258,17 +258,17 @@ pkAwait (PKClient *client, const PKChar *code, PKLong interval,
         }
       failures = 0;
 
-      cJSON *json = NULL;
+      JNJson *json = NULL;
       status = pkResponseJson (client, &response, &json);
       if (status == PK_OK && response.status == 200)
         {
-          status = pkStoreTokens (client, json, PK_FALSE);
-          cJSON_Delete (json);
+          status = pkStoreTokens (client, jnRoot (json), PK_FALSE);
+          jnDestroy (json);
           pkResponseFree (&response);
           break;
         }
 
-      const PKChar *error = json ? pkJsonString (json, "error") : NULL;
+      const PKChar *error = pkJsonString (jnRoot (json), "error");
       if (status != PK_OK)
         {
           // Malformed answer, recorded.
@@ -301,7 +301,7 @@ pkAwait (PKClient *client, const PKChar *code, PKLong interval,
                         error ? error : "unknown error");
         }
 
-      cJSON_Delete (json);
+      jnDestroy (json);
       pkResponseFree (&response);
       if (status != PK_OK)
         {
@@ -398,7 +398,7 @@ pkLogin (PKClient *client, PKLoginCodeFn prompt, PKVoid *user)
       return pkErrorContext (client, "Cannot start the login");
     }
 
-  cJSON *json = NULL;
+  JNJson *json = NULL;
   status = pkExpect (client, &response, 200);
   if (status == PK_OK)
     {
@@ -410,27 +410,29 @@ pkLogin (PKClient *client, PKLoginCodeFn prompt, PKVoid *user)
       return pkErrorContext (client, "Cannot start the login");
     }
 
-  const PKChar *code = pkJsonString (json, "device_code");
-  const PKChar *usercode = pkJsonString (json, "user_code");
-  const PKChar *uri = pkJsonString (json, "verification_uri");
-  const PKChar *complete = pkJsonString (json, "verification_uri_complete");
-  const cJSON *expires = cJSON_GetObjectItemCaseSensitive (json, "expires_in");
-  const cJSON *interval = cJSON_GetObjectItemCaseSensitive (json, "interval");
-  if (!code || !usercode || !uri || !cJSON_IsNumber (expires)
-      || expires->valueint <= 0)
+  const JNValue *root = jnRoot (json);
+  const PKChar *code = pkJsonString (root, "device_code");
+  const PKChar *usercode = pkJsonString (root, "user_code");
+  const PKChar *uri = pkJsonString (root, "verification_uri");
+  const PKChar *complete = pkJsonString (root, "verification_uri_complete");
+  PKInt expires;
+  if (!code || !usercode || !uri || !pkJsonInt (root, "expires_in", &expires)
+      || expires <= 0)
     {
-      cJSON_Delete (json);
+      jnDestroy (json);
       return pkFail (client, PK_EDATA, 0,
                      "Malformed device authorization response");
     }
 
-  PKLong wait = cJSON_IsNumber (interval) && interval->valueint > 0
-                    ? (PKLong)interval->valueint
-                    : INTERVAL_DEFAULT;
+  PKInt interval;
+  if (!pkJsonInt (root, "interval", &interval) || interval <= 0)
+    {
+      interval = INTERVAL_DEFAULT;
+    }
 
-  prompt (user, complete ? complete : uri, usercode, expires->valueint);
-  status = pkAwait (client, code, wait, (PKLong)expires->valueint);
-  cJSON_Delete (json);
+  prompt (user, complete ? complete : uri, usercode, expires);
+  status = pkAwait (client, code, interval, expires);
+  jnDestroy (json);
 
   return status;
 }

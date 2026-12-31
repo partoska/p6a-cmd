@@ -45,6 +45,10 @@
 #define CONNECT_TIMEOUT (30L)
 #define STALL_TIMEOUT (120L)
 
+/* The range of PKInt, 32 bits everywhere. */
+#define PKINT_HIGH (2147483647)
+#define PKINT_LOW (-PKINT_HIGH - 1)
+
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
  * Types
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
@@ -315,6 +319,22 @@ pkPerform (PKClient *client, const PKRequest *request, const PKChar *url,
   return status;
 }
 
+/* Parses a response body into a new document, NULL when out of memory. */
+static JNStatus
+pkParse (const PKResponse *response, JNJson **json)
+{
+  *json = jnInit (JN_FNONE);
+  if (!*json)
+    {
+      return JN_EMEM;
+    }
+
+  // The text is in memory already, however long the list in it is.
+  jnSetLimits (*json, JN_DEPTH_DEFAULT, JN_SIZE_MAX);
+
+  return jnParse (*json, response->data ? response->data : "", response->size);
+}
+
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
  * Definitions - Internal
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
@@ -386,12 +406,14 @@ pkExpect (PKClient *client, const PKResponse *response, PKLong expected)
   // Quote the server's own explanation, when it gives one.
   static const PKChar *const keys[]
       = { "message", "error_description", "error", "detail", "title" };
-  cJSON *json = response->data ? cJSON_Parse (response->data) : NULL;
+  JNJson *json = NULL;
   const PKChar *message = NULL;
-  for (PKSize i = 0;
-       cJSON_IsObject (json) && !message && i < PK_COUNTOF (keys); ++i)
+  if (pkParse (response, &json) == JN_OK)
     {
-      message = pkJsonString (json, keys[i]);
+      for (PKSize i = 0; !message && i < PK_COUNTOF (keys); ++i)
+        {
+          message = pkJsonString (jnRoot (json), keys[i]);
+        }
     }
 
   PKStatus status = response->status == 401 ? PK_EAUTH : PK_EHTTP;
@@ -405,23 +427,31 @@ pkExpect (PKClient *client, const PKResponse *response, PKLong expected)
       pkFail (client, status, response->status, "Request failed with HTTP %ld",
               response->status);
     }
-  cJSON_Delete (json);
+  jnDestroy (json);
 
   return status;
 }
 
 PKStatus
-pkResponseJson (PKClient *client, const PKResponse *response, cJSON **json)
+pkResponseJson (PKClient *client, const PKResponse *response, JNJson **json)
 {
-  *json = response->data ? cJSON_Parse (response->data) : NULL;
-  if (!cJSON_IsObject (*json))
+  JNStatus status = pkParse (response, json);
+  if (status == JN_OK && jnType (jnRoot (*json)) == JN_TOBJECT)
     {
-      cJSON_Delete (*json);
-      *json = NULL;
-      return pkFail (client, PK_EDATA, 0, "Malformed response");
+      return PK_OK;
     }
 
-  return PK_OK;
+  if (*json)
+    {
+      pkLog (client, PK_LOG_DEBUG, "Malformed response: %s",
+             status == JN_OK ? "not an object" : jnError (*json)->message);
+    }
+  jnDestroy (*json);
+  *json = NULL;
+
+  return status == JN_EMEM
+             ? pkFailMem (client)
+             : pkFail (client, PK_EDATA, 0, "Malformed response");
 }
 
 PKVoid
@@ -442,10 +472,35 @@ pkResponseFree (PKResponse *response)
 }
 
 const PKChar *
-pkJsonString (const cJSON *json, const PKChar *name)
+pkJsonString (const JNValue *json, const PKChar *name)
 {
-  const cJSON *item = cJSON_GetObjectItemCaseSensitive (json, name);
-  return cJSON_IsString (item) && item->valuestring ? item->valuestring : NULL;
+  // With the size, a text with a NUL inside ends there instead of failing.
+  JNSize size;
+  return jnString (jnGet (json, name), &size);
+}
+
+PKBool
+pkJsonInt (const JNValue *json, const PKChar *name, PKInt *value)
+{
+  // jnDouble() takes numbers in strings too.
+  const JNValue *item = jnGet (json, name);
+  JNDouble number;
+  if (jnType (item) != JN_TNUMBER || jnDouble (item, &number) != JN_OK)
+    {
+      return PK_FALSE;
+    }
+
+  *value = number >= PKINT_HIGH  ? PKINT_HIGH
+           : number <= PKINT_LOW ? PKINT_LOW
+                                 : (PKInt)number;
+
+  return PK_TRUE;
+}
+
+PKBool
+pkJsonBool (const JNValue *json, const PKChar *name, PKBool *value)
+{
+  return jnBool (jnGet (json, name), value) == JN_OK;
 }
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *

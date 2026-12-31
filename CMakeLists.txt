@@ -26,7 +26,7 @@
 #
 
 cmake_minimum_required(VERSION 3.20)
-project(p6a VERSION 2.6.0 LANGUAGES C)
+project(p6a VERSION 2.6.1 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -77,6 +77,7 @@ endif()
 
 # Our own libraries, the library and the command line tool.
 add_subdirectory(deps/bikini)
+add_subdirectory(deps/jasoni)
 add_subdirectory(src/lib)
 add_subdirectory(src/cli)
 

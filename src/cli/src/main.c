@@ -703,6 +703,7 @@ PKInt
 main (PKInt argc, PKChar **argv)
 {
   pkcConsoleInit ();
+  argv = pkcArguments (&argc, argv);
 
   PKCArg args;
   if (pkcArgParse (&args, argc, argv) != PK_OK)

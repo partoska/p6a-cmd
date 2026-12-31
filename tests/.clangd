@@ -34,3 +34,4 @@ CompileFlags:
     - "--include-directory=../src/lib/src"
     - "--include-directory=../src/cli/src"
     - "--include-directory=../deps/bikini/inc"
+    - "--include-directory=../deps/jasoni/inc"
