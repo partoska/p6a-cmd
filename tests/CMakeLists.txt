@@ -97,5 +97,20 @@ add_test(NAME environment_p6a_home COMMAND "${CMAKE_COMMAND}" -E env ${NO_HOME}
 add_test(NAME environment_home COMMAND "${CMAKE_COMMAND}" -E env ${NO_HOME}
     "$<IF:$<BOOL:${WIN32}>,USERPROFILE,HOME>=${ARGUMENTS_DIR}"
     $<TARGET_FILE:p6a> status)
-add_test(NAME environment_current COMMAND "${CMAKE_COMMAND}" -E env ${NO_HOME}
-    $<TARGET_FILE:p6a> status WORKING_DIRECTORY "${ARGUMENTS_DIR}")
+if(WIN32)
+    # CMake 4.5 gives a program USERPROFILE again after --unset, so a script
+    # removes it.
+    file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/no_home.cmd" CONTENT
+"@set P6A_HOME=
+@set HOME=
+@set USERPROFILE=
+@\"$<TARGET_FILE:p6a>\" status
+")
+    add_test(NAME environment_current
+        COMMAND "${CMAKE_CURRENT_BINARY_DIR}/no_home.cmd"
+        WORKING_DIRECTORY "${ARGUMENTS_DIR}")
+else()
+    add_test(NAME environment_current COMMAND "${CMAKE_COMMAND}" -E env
+        ${NO_HOME} $<TARGET_FILE:p6a> status
+        WORKING_DIRECTORY "${ARGUMENTS_DIR}")
+endif()
